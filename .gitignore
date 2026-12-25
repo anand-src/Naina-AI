@@ -1,0 +1,58 @@
+# Dependencies
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# Build output
+dist/
+dist-electron/
+dist-ssr/
+.backups/
+
+# Local environment & secrets (never commit keys)
+.env
+.env.local
+.env.*.local
+
+# Logs & OS artifacts
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Test artifacts
+coverage/
+test-results/
+playwright-report/
+.vitest/
+
+# Local work, packaging and developer notes
+build/
+build-staging/
+release-candidates/
+desktop.ini
+PHASE_*.md
+PROGRESS.md
+ROADMAP.md
+RELEASE_CHECKLIST.md
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.sqlite*
+*.db
+*.db-*
+*.exe
+*.zip
+*.tsbuildinfo
+.cache/
+.vscode/
+.idea/
+
+# Local avatar assets
+*.blend*
+*.glb
+art/**/textures/
+public/naina*.png

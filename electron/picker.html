@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;"
+    />
+    <title>Naina — Choose Screen or Window to Share</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+        background: #131223;
+        color: #f6f5ff;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        min-height: 100vh;
+      }
+      header {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 600;
+      }
+      p {
+        margin: 0;
+        font-size: 13px;
+        color: #b6b5cf;
+      }
+      .section-label {
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #c1afff;
+        margin: 6px 0 8px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+        gap: 10px;
+      }
+      .source-card {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 10px;
+        border-radius: 12px;
+        border: 1px solid #343449;
+        background: #1b1b2b;
+        color: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .source-card:hover {
+        border-color: #a78afb;
+        background: #232238;
+      }
+      .source-card[aria-pressed="true"] {
+        border-color: #c1afff;
+        box-shadow: 0 0 0 2px #7052cb;
+        background: #292743;
+      }
+      .source-card img {
+        width: 100%;
+        height: 118px;
+        object-fit: contain;
+        border-radius: 8px;
+        background: #0d0c18;
+      }
+      .source-name {
+        font-size: 13px;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .lists {
+        flex: 1;
+        overflow: auto;
+        padding-right: 4px;
+      }
+      footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding-top: 10px;
+        border-top: 1px solid #2e2d44;
+      }
+      .actions {
+        display: flex;
+        gap: 10px;
+      }
+      button.action {
+        min-height: 36px;
+        padding: 0 16px;
+        border-radius: 10px;
+        border: 1px solid #3e3d57;
+        background: #29293e;
+        color: #f6f5ff;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button.action.primary {
+        background: linear-gradient(110deg, #b6abff, #deb7ff);
+        color: #231345;
+        border-color: transparent;
+      }
+      button.action:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Choose screen or window to share</h1>
+      <p>Video only (system audio is never shared). Naina stops seeing your screen as soon as you click Stop.</p>
+    </header>
+    <div id="lists" class="lists"></div>
+    <footer>
+      <span style="font-size: 12px; color: #b6b5cf">Select a monitor or window, then click Share.</span>
+      <div class="actions">
+        <button id="cancel-btn" type="button" class="action" data-testid="picker-cancel-btn">Cancel</button>
+        <button id="share-btn" type="button" class="action primary" data-testid="picker-share-btn" disabled>Share</button>
+      </div>
+    </footer>
+    <script src="./picker-renderer.js"></script>
+  </body>
+</html>

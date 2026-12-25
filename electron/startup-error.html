@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;"
+    />
+    <title>Naina — Startup Notice</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+        background: #121122;
+        color: #f6f5ff;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+      main {
+        width: min(560px, 100%);
+        padding: 28px;
+        border-radius: 20px;
+        border: 1px solid #383556;
+        background: #1b1b2b;
+        box-shadow: 0 24px 60px #06061280;
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-size: 22px;
+      }
+      p {
+        margin: 0 0 14px;
+        font-size: 14px;
+        line-height: 1.55;
+        color: #c8c5e3;
+      }
+      .code-box {
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: #11101d;
+        border: 1px solid #2d2b45;
+        font-size: 13px;
+        color: #f3c4ff;
+        margin-bottom: 18px;
+        overflow-wrap: anywhere;
+      }
+      .actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      button {
+        min-height: 40px;
+        padding: 0 18px;
+        border-radius: 12px;
+        border: 1px solid #444266;
+        background: #29293e;
+        color: #f6f5ff;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button.primary {
+        background: linear-gradient(110deg, #b6abff, #deb7ff);
+        color: #231345;
+        border-color: transparent;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 id="title" data-testid="startup-error-title">Naina could not start the desktop backend</h1>
+      <p id="message" data-testid="startup-error-message">Checking local relay status…</p>
+      <div id="hint" class="code-box" data-testid="startup-error-hint"></div>
+      <div class="actions">
+        <button id="retry-btn" type="button" class="primary" data-testid="startup-retry-btn">Retry startup</button>
+        <button id="quit-btn" type="button" data-testid="startup-quit-btn">Quit Naina</button>
+      </div>
+    </main>
+    <script src="./startup-error.js"></script>
+  </body>
+</html>

@@ -1,0 +1,172 @@
+{
+  "blend_path": "art\\naina-3d\\Naina_4C.blend",
+  "glb_path": "public\\avatars\\naina\\Naina_4C.glb",
+  "glb_bytes": 7626488,
+  "glb_mb": 7.27,
+  "visible_triangles": 80028,
+  "bones": [
+    "Hips",
+    "Spine",
+    "Chest",
+    "Neck",
+    "Head",
+    "Eye_L",
+    "Eye_R",
+    "Shoulder.L",
+    "UpperArm.L",
+    "Forearm.L",
+    "Hand.L",
+    "Thumb1.L",
+    "Thumb2.L",
+    "Index1.L",
+    "Index2.L",
+    "Middle1.L",
+    "Middle2.L",
+    "Ring1.L",
+    "Ring2.L",
+    "Pinky1.L",
+    "Pinky2.L",
+    "Shoulder.R",
+    "UpperArm.R",
+    "Forearm.R",
+    "Hand.R",
+    "Thumb1.R",
+    "Thumb2.R",
+    "Index1.R",
+    "Index2.R",
+    "Middle1.R",
+    "Middle2.R",
+    "Ring1.R",
+    "Ring2.R",
+    "Pinky1.R",
+    "Pinky2.R"
+  ],
+  "actions": [
+    "Idle",
+    "Listening",
+    "Thinking",
+    "Greeting",
+    "GoodbyeWave",
+    "Nod",
+    "Shake",
+    "Explain"
+  ],
+  "morphs": {
+    "eyeBlinkLeft": {
+      "vertices_affected": 276,
+      "max_delta": 0.0125
+    },
+    "eyeBlinkRight": {
+      "vertices_affected": 300,
+      "max_delta": 0.0129
+    },
+    "eyeSquintLeft": {
+      "vertices_affected": 203,
+      "max_delta": 0.00357
+    },
+    "eyeSquintRight": {
+      "vertices_affected": 170,
+      "max_delta": 0.00363
+    },
+    "eyeWideLeft": {
+      "vertices_affected": 145,
+      "max_delta": 0.00303
+    },
+    "eyeWideRight": {
+      "vertices_affected": 161,
+      "max_delta": 0.00319
+    },
+    "browInnerUp": {
+      "vertices_affected": 332,
+      "max_delta": 0.00363
+    },
+    "browDownLeft": {
+      "vertices_affected": 249,
+      "max_delta": 0.00361
+    },
+    "browDownRight": {
+      "vertices_affected": 342,
+      "max_delta": 0.00363
+    },
+    "browOuterUpLeft": {
+      "vertices_affected": 348,
+      "max_delta": 0.00417
+    },
+    "browOuterUpRight": {
+      "vertices_affected": 449,
+      "max_delta": 0.00387
+    },
+    "mouthSmileLeft": {
+      "vertices_affected": 342,
+      "max_delta": 0.00767
+    },
+    "mouthSmileRight": {
+      "vertices_affected": 338,
+      "max_delta": 0.00768
+    },
+    "mouthFrownLeft": {
+      "vertices_affected": 248,
+      "max_delta": 0.00468
+    },
+    "mouthFrownRight": {
+      "vertices_affected": 235,
+      "max_delta": 0.00466
+    },
+    "cheekSquintLeft": {
+      "vertices_affected": 367,
+      "max_delta": 0.00404
+    },
+    "cheekSquintRight": {
+      "vertices_affected": 351,
+      "max_delta": 0.00401
+    },
+    "jawOpen": {
+      "vertices_affected": 1321,
+      "max_delta": 0.01335
+    },
+    "mouthOpen": {
+      "vertices_affected": 1321,
+      "max_delta": 0.01135
+    },
+    "mouthPucker": {
+      "vertices_affected": 420,
+      "max_delta": 0.00513
+    },
+    "mouthFunnel": {
+      "vertices_affected": 1348,
+      "max_delta": 0.00721
+    },
+    "mouthClose": {
+      "vertices_affected": 274,
+      "max_delta": 0.00157
+    },
+    "viseme_AA": {
+      "vertices_affected": 1324,
+      "max_delta": 0.01268
+    },
+    "viseme_E": {
+      "vertices_affected": 1407,
+      "max_delta": 0.00641
+    },
+    "viseme_I": {
+      "vertices_affected": 1407,
+      "max_delta": 0.00477
+    },
+    "viseme_O": {
+      "vertices_affected": 1355,
+      "max_delta": 0.00729
+    },
+    "viseme_U": {
+      "vertices_affected": 1353,
+      "max_delta": 0.00716
+    },
+    "viseme_PP": {
+      "vertices_affected": 266,
+      "max_delta": 0.00215
+    },
+    "viseme_FF": {
+      "vertices_affected": 267,
+      "max_delta": 0.00386
+    }
+  }
+}
