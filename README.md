@@ -4,7 +4,9 @@ Naina is a Windows voice assistant that speaks Hindi, Hinglish and English. Ask 
 
 ## Windows download
 
-[Windows releases](https://github.com/anand-src/Naina-AI/releases) contain the public installer when available. Choose the **Online Setup** executable for Windows 11 x64. It includes the desktop worker. No Python or Node installation is required for the installer. Cloud features require internet and your own API credentials. Builds are unsigned. Check the SHA-256 checksum before running the installer.
+[Download Naina Online 0.1.35 for Windows 11 x64](https://github.com/anand-src/Naina-AI/releases/download/v0.1.35/Naina-AI-Online-Setup-0.1.35-x64.exe) · [Checksums and releases](https://github.com/anand-src/Naina-AI/releases)
+
+The public installer uses the Voice Orb. It includes the desktop worker. No Python or Node installation is required for the installer. Cloud features require internet and your own API credentials. Builds are unsigned. Check the SHA-256 checksum before running the installer.
 
 ## Run from source on Windows 11
 

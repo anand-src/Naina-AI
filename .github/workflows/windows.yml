@@ -1,12 +1,14 @@
 name: Windows installer
 on:
   push:
-    branches: [release/online-0.1.35]
+    branches: [main]
+    paths: ['.github/workflows/windows.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
@@ -41,19 +43,27 @@ jobs:
           path: upload/*
           if-no-files-found: error
   publish:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: >-
+      always() && !cancelled() && github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && needs.build.result == 'success') ||
+       (github.event_name == 'push' && github.event.head_commit.message == 'Publish Naina Online v0.1.35 for Windows x64' &&
+        github.event.before == '60a3c3dcd6171c9ec8316e87b44be5029f35ea29'))
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: Naina-Windows
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event_name == 'push' && '52288886577' || github.run_id }}
       - name: Publish Windows release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          sed -i 's/\r$//' SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           exe=$(ls Naina-AI-Online-Setup-*-x64.exe)
           version=${exe#Naina-AI-Online-Setup-}
