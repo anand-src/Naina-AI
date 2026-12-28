@@ -45,6 +45,16 @@ describe('Online speaker playback', () => {
     send({ type: 'turn_complete' });
     expect(speak).not.toHaveBeenCalled();
   });
+  it('silences both the live and the standalone voice player', () => {
+    const { session } = setup();
+    const local = { setOutputMuted: vi.fn(), interrupt: vi.fn() };
+    Object.assign(session, { localPlayer: local });
+    session.setOutputMuted(true);
+    expect(local.setOutputMuted).toHaveBeenCalledWith(true);
+    expect(local.interrupt).toHaveBeenCalledOnce();
+    session.setOutputMuted(false);
+    expect(local.setOutputMuted).toHaveBeenLastCalledWith(false);
+  });
   it('respects speaker mute and opt-in memory speech', () => {
     const { send, speak, caption, session } = setup();
     send({ ...caption, kind: 'memory_recall', speakLocal: true });

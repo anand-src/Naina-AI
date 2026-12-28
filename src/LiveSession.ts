@@ -1247,6 +1247,9 @@ export class LiveSession {
       }
       case 'quiet_mode_state': {
         if (msg.active) {
+          this.localPlayer?.interrupt();
+          this.pendingLiveReply = null;
+          this.speechEpoch++;
           this.player?.interrupt();
           this.state.setSpeaking(false, gen);
         }
@@ -1389,7 +1392,12 @@ export class LiveSession {
   setOutputMuted(outputMuted: boolean): void {
     const gen = this.activeGeneration;
     this.player?.setOutputMuted?.(outputMuted);
+    this.localPlayer?.setOutputMuted?.(outputMuted);
     if (outputMuted) {
+      this.speechEpoch++;
+      this.pendingLiveReply = null;
+      this.localPlayer?.interrupt();
+      this.player?.interrupt();
       void this.stopLocalSpeech('output_muted');
     }
     this.state.setOutputMuted(outputMuted, gen);
@@ -1428,6 +1436,9 @@ export class LiveSession {
   setQuietMode(active: boolean): void {
     const gen = this.activeGeneration;
     if (active) {
+      this.localPlayer?.interrupt();
+      this.pendingLiveReply = null;
+      this.speechEpoch++;
       this.player?.interrupt();
       void this.stopLocalSpeech('quiet_mode');
       this.state.setSpeaking(false, gen);

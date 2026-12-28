@@ -24,10 +24,10 @@ export class AudioPlayer {
 
   private ensureContext(): AudioContext {
     if (!this.context || this.context.state === 'closed') {
-      this.context = new AudioContext({ sampleRate: OUTPUT_SAMPLE_RATE });
+      this.context = new AudioContext();
       this.outputGain = typeof this.context.createGain === 'function' ? this.context.createGain() : null;
       if (this.outputGain) {
-        this.outputGain.gain.value = this.muted ? 0 : 1;
+        this.outputGain.gain.value = this.muted ? 0 : this.gainLevel;
         this.outputGain.connect(this.context.destination);
       }
     }

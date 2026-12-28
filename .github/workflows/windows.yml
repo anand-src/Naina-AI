@@ -42,7 +42,7 @@ jobs:
           path: upload/*
           if-no-files-found: error
   publish:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Release Naina Online 0.1.36 with animated portrait and spoken replies')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Release Naina Online 0.1.37 with device-native audio and synchronized mute controls')
     needs: build
     runs-on: ubuntu-latest
     permissions:
