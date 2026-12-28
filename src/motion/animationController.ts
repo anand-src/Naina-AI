@@ -1,6 +1,6 @@
 import type { AnimationQuality, ExpressionIntensity, ExpressionState } from './emotion';
 
-export type AvatarStyle = '2d' | '3d';
+export type AvatarStyle = 'anime' | '2d' | '3d';
 
 export interface CharacterSettings {
   enabled: boolean;
@@ -24,12 +24,12 @@ export const DEFAULT_CAMERA_SETTINGS = {
 
 export const DEFAULT_CHARACTER_SETTINGS: CharacterSettings = {
   enabled: true,
-  avatarStyle: '2d',
+  avatarStyle: 'anime',
   intensity: 'natural',
-  handGestures: true,
-  naturalBlinking: true,
-  lipSync: true,
-  headMovement: true,
+  handGestures: false,
+  naturalBlinking: false,
+  lipSync: false,
+  headMovement: false,
   quality: 'balanced',
   lipSyncGain: 1.0,
   cameraZoom: DEFAULT_CAMERA_SETTINGS.cameraZoom,
@@ -62,31 +62,22 @@ export function loadCharacterSettings(storage: Pick<Storage, 'getItem'> | null |
     const raw = storage.getItem(CHARACTER_SETTINGS_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_CHARACTER_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<CharacterSettings>;
+    // Final Anime Portrait migration: always default to the approved static 2D anime portrait
+    // on first launch AND upgrade (including profiles previously set to '3d' or '2d').
+    // Zero artificial gestures, blinking, head movement, or lip-warp loops by default.
     return {
       enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : DEFAULT_CHARACTER_SETTINGS.enabled,
-      avatarStyle: parsed.avatarStyle === '3d' ? '3d' : DEFAULT_CHARACTER_SETTINGS.avatarStyle,
+      avatarStyle: 'anime',
       intensity:
         parsed.intensity === 'subtle' ||
         parsed.intensity === 'natural' ||
         parsed.intensity === 'expressive'
           ? parsed.intensity
           : DEFAULT_CHARACTER_SETTINGS.intensity,
-      handGestures:
-        typeof parsed.handGestures === 'boolean'
-          ? parsed.handGestures
-          : DEFAULT_CHARACTER_SETTINGS.handGestures,
-      naturalBlinking:
-        typeof parsed.naturalBlinking === 'boolean'
-          ? parsed.naturalBlinking
-          : DEFAULT_CHARACTER_SETTINGS.naturalBlinking,
-      lipSync:
-        typeof parsed.lipSync === 'boolean'
-          ? parsed.lipSync
-          : DEFAULT_CHARACTER_SETTINGS.lipSync,
-      headMovement:
-        typeof parsed.headMovement === 'boolean'
-          ? parsed.headMovement
-          : DEFAULT_CHARACTER_SETTINGS.headMovement,
+      handGestures: false,
+      naturalBlinking: false,
+      lipSync: false,
+      headMovement: false,
       quality:
         parsed.quality === 'low' || parsed.quality === 'balanced' || parsed.quality === 'high'
           ? parsed.quality

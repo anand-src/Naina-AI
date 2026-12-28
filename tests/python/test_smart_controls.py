@@ -1,4 +1,4 @@
-"""Python tests for brightness, battery/media/system info, and mocked power actions."""
+"""Phase 3D Python tests for brightness, battery/media/system info, and mocked power actions."""
 
 from __future__ import annotations
 
@@ -122,7 +122,7 @@ class FakePowerAdapter:
         self.events.append(("shutdown", delay_seconds))
 
 
-class TestSmartControls(unittest.TestCase):
+class TestPhase3DControls(unittest.TestCase):
     def test_brightness_bounds_discrete_snapping_floor_and_unsupported(self) -> None:
         bm = BrightnessManager(adapter=FakeBrightnessAdapter(), min_safe_floor=MIN_SAFE_BRIGHTNESS)
         cur = bm.get_brightness()

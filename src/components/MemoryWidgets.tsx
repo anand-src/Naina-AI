@@ -63,6 +63,9 @@ export function MemoryUsedIndicator({ items }: { items: MemoryItemSummary[] }) {
           {items.map((item) => (
             <li key={item.id}>
               <strong>[{item.category} · {item.normalizedKey}]</strong> {item.displayValue}
+              {item.relPath && (
+                <span className="ml-1 opacity-80">({item.relPath}{item.dayKey ? ` · ${item.dayKey}` : ''})</span>
+              )}
             </li>
           ))}
         </ul>
@@ -95,10 +98,27 @@ export function MemoryLocalRecallCard({
           Close
         </button>
       </div>
+      {recall.answerHint && (
+        <div
+          data-testid="memory-local-answer-hint"
+          className="rounded-lg border border-accent/50 bg-inset px-2.5 py-1.5 text-ink"
+        >
+          <strong>{recall.answerHint.text}</strong>
+          <span className="ml-2 text-[11px] text-soft">
+            ({recall.answerHint.sourceLabel} · {recall.answerHint.date})
+          </span>
+        </div>
+      )}
       <ul className="space-y-1 text-ink">
         {recall.items.map((item) => (
           <li key={item.id}>
             <strong>{item.normalizedKey}:</strong> {item.displayValue}
+            {(item.relPath || item.dayKey) && (
+              <div className="text-[10px] text-soft">
+                Source: {item.relPath ? `Naina Brain/${item.relPath}` : 'Local SQLite'}
+                {item.dayKey ? ` · ${item.dayKey}` : ''}
+              </div>
+            )}
           </li>
         ))}
       </ul>
@@ -149,7 +169,9 @@ export function MemoryProposalCard({
               ? 'Forget saved memory?'
               : proposal.kind === 'conflict_update'
                 ? 'Update existing memory?'
-                : 'Save to local memory?'}
+                : proposal.kind === 'inferred_suggestion'
+                  ? 'Suggested memory — save?'
+                  : 'Save to local memory?'}
         </strong>
         <span className="rounded-full bg-raised px-2 py-0.5 text-[10px] font-semibold uppercase text-soft">
           {proposal.category || 'memory'}
@@ -167,7 +189,7 @@ export function MemoryProposalCard({
         </div>
       )}
 
-      {proposal.kind === 'save' && (
+      {(proposal.kind === 'save' || proposal.kind === 'inferred_suggestion') && (
         <div className="rounded-lg border border-line bg-inset p-2 text-ink">
           <strong>{proposal.normalizedKey}:</strong> {proposal.displayValue}
         </div>

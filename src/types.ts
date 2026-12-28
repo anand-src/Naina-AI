@@ -24,6 +24,23 @@ export type PcControlSyncStatus =
   | 'agent_unavailable'
   | 'connection_lost';
 
+export type PcPermissionMode = 'smart' | 'ask' | 'custom';
+
+export interface CloseWindowCandidate {
+  window_id: string;
+  app: string;
+  display_name: string;
+  title: string;
+}
+
+export interface CloseWindowChoicePrompt {
+  callId: string;
+  app: string;
+  displayName: string;
+  message: string;
+  candidates: CloseWindowCandidate[];
+}
+
 export type ContextSyncStatus = 'idle' | 'sent_unconfirmed' | 'failed' | 'unsupported';
 
 export interface ContextSyncState {
@@ -101,6 +118,7 @@ export interface ToolTelemetry {
   localRouterStatus?: string;
   toolExecutionAttempted?: boolean;
   pythonResponseReceived?: boolean;
+  suppressHistory?: boolean;
   resultState: string;
 }
 
@@ -116,6 +134,7 @@ export interface ActionHistoryItem {
   telemetry?: ToolTelemetry;
   directLaunch?: boolean;
   directAction?: boolean;
+  diagnostic?: boolean;
   timestamp: number;
 }
 
@@ -201,17 +220,71 @@ export type LanguagePreference = 'auto' | 'hinglish' | 'hi' | 'en';
 
 export type VoiceName = 'Puck' | 'Aoede' | 'Kore' | 'Charon' | 'Fenrir';
 
-export type MemoryCategory = 'profile' | 'preferences' | 'study' | 'projects' | 'routines';
+export type MemoryCategory =
+  | 'profile'
+  | 'preferences'
+  | 'study'
+  | 'projects'
+  | 'routines'
+  | 'daily'
+  | 'tasks'
+  | 'knowledge'
+  | 'dates'
+  | 'decisions'
+  | 'goals'
+  | 'weekly'
+  | 'conversations'
+  | 'archive';
+
+export type MemoryLayer =
+  | 'working'
+  | 'episodic'
+  | 'semantic'
+  | 'procedural'
+  | 'project'
+  | 'prospective';
+
+export type MemoryMode = 'manual' | 'suggest' | 'auto';
 
 export interface MemoryItemSummary {
   id: string;
+  nainaId?: string;
   category: MemoryCategory;
+  layer?: MemoryLayer;
   normalizedKey: string;
   displayValue: string;
   revision: number;
   updatedAt?: number;
+  updatedAtLocal?: string;
   source?: string;
   protection?: string;
+  confidence?: number;
+  verificationState?: string;
+  importance?: number;
+  tags?: string[];
+  related?: string[];
+  archived?: boolean;
+  relPath?: string | null;
+  folder?: string | null;
+  isMirrored?: boolean;
+  syncState?: string;
+  dueDate?: string | null;
+  completed?: boolean | null;
+  dayKey?: string;
+}
+
+export interface VaultConflictItem {
+  conflictId: string;
+  nainaId: string;
+  memoryId: string | null;
+  category: string;
+  normalizedKey: string;
+  relPath: string | null;
+  conflictCopyPath: string | null;
+  localValue: string;
+  externalValue: string;
+  reason: string;
+  createdAt: number;
 }
 
 export interface ProactiveStudyCandidate {
@@ -220,6 +293,25 @@ export interface ProactiveStudyCandidate {
   category: 'study';
   text: string;
   detail: string;
+}
+
+export interface ProviderCapabilities {
+  currentQuestion: boolean;
+  recentHistory: boolean;
+  memoryExcerpts: boolean;
+  screenImages: boolean;
+  documents: boolean;
+  creativeUploads: boolean;
+}
+
+export interface CreativeJobSnapshot {
+  ok?: boolean;
+  kind?: string;
+  jobId?: string | null;
+  status?: string;
+  progress?: number;
+  assets?: Array<string | { url?: string; b64_json?: string }>;
+  model?: string;
 }
 
 export interface MemoryPublicState {
@@ -231,15 +323,79 @@ export interface MemoryPublicState {
   protectionDescription: string;
   rememberEnabled: boolean;
   shareWithGemini: boolean;
+  providerPermissions?: Record<string, ProviderCapabilities>;
   proactiveEnabled: boolean;
+  localTtsEnabled?: boolean;
+  localTtsVoice?: string | null;
+  localTtsRate?: number;
+  localTtsVolume?: number;
+  suggestMemoriesEnabled?: boolean;
+  memoryMode?: MemoryMode;
+  dailySummariesEnabled?: boolean;
+  weeklySummariesEnabled?: boolean;
+  embeddingModelId?: string;
+  embeddingOptIn?: boolean;
+  embeddingCandidates?: Array<{
+    id: string;
+    name: string;
+    license: string;
+    diskMb: number;
+    ramMb: number;
+    requiresDownload: boolean;
+    recommended: boolean;
+    description: string;
+  }>;
+  ftsSupported?: boolean;
+  repairedVectorsCount?: number;
+  projectCount?: number;
+  storageMode?: 'local' | 'obsidian';
+  vaultConnected?: boolean;
+  vaultLabel?: string | null;
+  vaultPathDisplay?: string | null;
+  saveConversationHistory?: boolean;
+  exportDailySummariesObsidian?: boolean;
+  exportFullConversationsObsidian?: boolean;
+  mcpLocalEnabled?: boolean;
+  mcpExternalServersJson?: string;
+  vaultStatus?: 'local_only' | 'connected' | 'paused' | 'unavailable';
+  vaultSyncPaused?: boolean;
+  lastSyncAt?: number | null;
+  pendingSyncCount?: number;
+  conflictCount?: number;
+  totalCount?: number;
+  mirroredCount?: number;
+  testNoteExists?: boolean;
+  lastTestNoteId?: string | null;
+  vaultAttentionReason?: 'folder_unavailable' | 'pending_sync' | 'conflict' | null;
+  lastVerifiedWriteAt?: number | null;
+  lastWriteStatus?: string | null;
+  lastSavedMemoryId?: string | null;
+  retrievalMode?: string;
+  retrievalStatus?: {
+    state: string;
+    modelId: string;
+    neuralActive: boolean;
+    fallbackActive: boolean;
+    lastError: string | null;
+    lastProviderCalls: number;
+    dim: number | null;
+    updatedAt: number;
+  } | null;
   privateSession: boolean;
   epoch: number;
+  canUndoLastSave?: boolean;
   proactiveStudyCandidate?: ProactiveStudyCandidate | null;
 }
 
 export interface MemoryProposal {
   proposalId: string;
-  kind: 'save' | 'conflict_update' | 'forget_single' | 'forget_ambiguous' | 'clear_all';
+  kind:
+    | 'save'
+    | 'inferred_suggestion'
+    | 'conflict_update'
+    | 'forget_single'
+    | 'forget_ambiguous'
+    | 'clear_all';
   category?: MemoryCategory;
   normalizedKey?: string;
   displayValue?: string;
@@ -251,9 +407,19 @@ export interface MemoryProposal {
   language?: string;
 }
 
+export interface MemoryAnswerHint {
+  text: string;
+  naturalText?: string;
+  sourceId: string;
+  sourceLabel: string;
+  date: string;
+}
+
 export interface MemoryLocalRecall {
   query: string;
   items: MemoryItemSummary[];
+  answerHint?: MemoryAnswerHint | null;
+  retrievalMode?: string;
   timestamp: number;
 }
 
@@ -264,29 +430,171 @@ export interface ProactiveSuggestion {
   createdAt: number;
 }
 
+export interface CaptionSourceMeta {
+  memoryId?: string | null;
+  label: string;
+  date?: string | null;
+  relPath?: string | null;
+  excerpt?: string | null;
+  canOpenNote?: boolean;
+  canExportToVault?: boolean;
+  canConnectVault?: boolean;
+}
+
+export interface CaptionSaveReceipt {
+  memoryId?: string | null;
+  relPath?: string | null;
+  undoToken?: string | null;
+  canOpenNote?: boolean;
+  canExportToVault?: boolean;
+  canConnectVault?: boolean;
+}
+
+export interface LocalTtsStatusSnapshot {
+  available: boolean;
+  engine: string;
+  voiceName: string | null;
+  hindiSupported: boolean;
+  hindiSetupRecommended?: boolean;
+  setupGuidance?: string | null;
+  setupSteps?: string[];
+  heeraAvailable?: boolean;
+  raviAvailable?: boolean;
+  voices?: Array<{ name: string; culture: string; hindi: boolean; indianEnglish?: boolean; engine?: string }>;
+  reason?: string;
+}
+
+export interface InstalledAppCatalogEntry {
+  id: string;
+  name: string;
+  kind: 'builtin' | 'win32' | 'store';
+  aliases: string[];
+  installed: boolean;
+  edition?: string | null;
+  processNames?: string[];
+  capability?: 'open' | 'open_and_window';
+  sourceKind?: string;
+  launchable?: boolean;
+  browserId?: string | null;
+  blockedReason?: string | null;
+}
+
 export interface CaptionEntry {
   id: string;
   speaker: 'user' | 'naina';
   text: string;
   timestamp: number;
   final: boolean;
+  requestId?: string | null;
+  turnKey?: string | null;
+  kind?: 'chat' | 'memory_save' | 'memory_recall' | 'memory_status' | 'clarification' | 'error';
+  sourceMeta?: CaptionSourceMeta | null;
+  saveReceipt?: CaptionSaveReceipt | null;
+  retryText?: string | null;
+  localVoiceNote?: string | null;
 }
 
 export interface SessionConfig {
   apiKey?: string;
+  aiMode?: 'automatic' | 'offline' | 'cloud';
+  aiProvider?: 'auto' | 'gemini' | 'openrouter' | 'meta' | 'omniroute' | 'freellmapi' | 'gateway';
   language: LanguagePreference;
   voice: VoiceName;
   captionsEnabled: boolean;
 }
 
+export interface SkillMetadata {
+  name: string;
+  description: string;
+  mode: 'local' | 'online';
+  provider: string | null;
+  category: string;
+  version: string;
+  example: string;
+  enabled: boolean;
+  instructionsLoaded: boolean;
+  lastVerifiedAt: number | null;
+  lastStatus: string | null;
+}
+
+export interface SkillCatalogSnapshot {
+  skills: SkillMetadata[];
+  rejectedSkills: Array<{ folder: string; error: string }>;
+  publicLookupsEnabled: boolean;
+  privateSession: boolean;
+  stats: {
+    requestsSent: number;
+    cacheHits: number;
+    blockedSensitive: number;
+    errors: number;
+    cacheEntries: number;
+    inFlight: number;
+    backoffsActive: Array<{ provider: string; retryAfterMs: number }>;
+  };
+}
+
+export interface SkillResultItem {
+  title: string;
+  subtitle?: string;
+  detail?: string;
+  url?: string | null;
+}
+
+export interface SkillQuizState {
+  active: boolean;
+  index?: number;
+  total?: number;
+  score?: number;
+  difficulty?: string;
+  prompt?: string;
+  choices?: string[];
+  lastFeedback?: string | null;
+}
+
+export interface SkillResult {
+  handled?: boolean;
+  ok?: boolean;
+  kind?: string;
+  resultId?: string;
+  requestId?: string;
+  skillId?: string;
+  mode?: 'local' | 'online';
+  status?: string;
+  provider?: string | null;
+  providerLabel?: string;
+  sourceUrl?: string | null;
+  queryTime?: string;
+  dataDate?: string | null;
+  units?: string | null;
+  summary: string;
+  items?: SkillResultItem[];
+  quiz?: SkillQuizState | null;
+  freshness?: string;
+  cached?: boolean;
+  cacheAgeMs?: number;
+  reason?: string | null;
+  attribution?: string;
+  canSaveToMemory?: boolean;
+  deduplicated?: boolean;
+}
+
 export interface NainaState {
+  activeEngine?: 'local' | 'gemini' | 'openrouter' | 'meta' | 'omniroute' | 'freellmapi' | 'gateway' | null;
+  onlineFirst?: boolean;
+  offlineVoiceReady?: boolean;
+  localModelStatus?: LocalModelStatus;
+  creativeJobs?: CreativeJobSnapshot[];
   status: SessionStatus;
   muted: boolean;
+  outputMuted: boolean;
+  localTtsStatus: LocalTtsStatusSnapshot | null;
+  installedApps: InstalledAppCatalogEntry[];
   setupReady: boolean;
   micLevel: number;
   playbackLevel: number;
   error: NainaError | null;
   captions: CaptionEntry[];
+  lastUserTranscript?: { text: string; turnId: number; at: number } | null;
   lastLatencyMs: number | null;
   screenStatus: ScreenShareStatus;
   screenError: NainaError | null;
@@ -297,7 +605,12 @@ export interface NainaState {
   approvedLocations: Record<string, string>;
   hotkeyStatus: HotkeyStatus | null;
   pcControlEnabled: boolean;
+  emergencyStopLatched?: boolean;
   pcControlSyncStatus: PcControlSyncStatus;
+  permissionMode: PcPermissionMode;
+  quickControlsPreference: boolean;
+  backendModeSynced: boolean;
+  closeChoicePrompt: CloseWindowChoicePrompt | null;
   contextSyncState: ContextSyncState | null;
   silentRetryCandidate: SilentRetryCandidate | null;
   pcControlDiagnostic: PcControlDiagnosticResult | null;
@@ -321,8 +634,17 @@ export interface NainaState {
   memoryUsed: MemoryItemSummary[];
   memoryLocalRecall: MemoryLocalRecall | null;
   memoryNotice: string | null;
+  memoryUndoToken?: string | null;
+  memoryNoticeMeta?: {
+    memoryId?: string | null;
+    relPath?: string | null;
+    canOpenNote?: boolean;
+    canConnectVault?: boolean;
+    canExportToVault?: boolean;
+  } | null;
   memoryReviewRequestedAt: number | null;
   proactiveSuggestion: ProactiveSuggestion | null;
+  skillResults: SkillResult[];
 }
 
 export type ClientControlMessage =
@@ -331,8 +653,26 @@ export type ClientControlMessage =
       language: LanguagePreference;
       voice: VoiceName;
       captionsEnabled: boolean;
+      permissionMode?: PcPermissionMode;
       askBeforeOpeningApps?: boolean;
+      quickControlsEnabled?: boolean;
       apiKey?: string;
+      aiMode?: SessionConfig['aiMode'];
+      aiProvider?: SessionConfig['aiProvider'];
+    }
+  | {
+      type: 'local_voice_command';
+      data: string;
+      requestId: string;
+      endpointVerified?: boolean;
+      source?: 'ptt' | 'hands_free';
+    }
+  | {
+      type: 'local_voice_probe';
+      data: string;
+      requestId?: string;
+      endpointVerified?: boolean;
+      bargeIn?: boolean;
     }
   | {
       type: 'audio';
@@ -360,6 +700,18 @@ export type ClientControlMessage =
   | {
       type: 'pc_control_state';
       enabled: boolean;
+      explicitResume?: boolean;
+      persistPreference?: boolean;
+    }
+  | {
+      type: 'pc_control_mode';
+      mode: PcPermissionMode;
+    }
+  | {
+      type: 'close_selected_window';
+      appName: string;
+      windowId: string;
+      callId?: string;
     }
   | {
       type: 'pc_control_diagnostic';
@@ -422,18 +774,39 @@ export type ClientControlMessage =
       proposalId?: string;
     }
   | {
+      type: 'memory_undo_last';
+      undoToken?: string;
+    }
+  | {
       type: 'memory_private_session';
       enabled: boolean;
+    }
+  | {
+      type: 'chat_text';
+      text: string;
+      requestId?: string;
+    }
+  | {
+      type: 'refresh_app_catalog';
     }
   | {
       type: 'end';
     };
 
+export type LocalModelStatus = 'missing' | 'corrupt' | 'installed' | 'loading' | 'ready' | 'unavailable';
+
 export type ServerRelayMessage =
   | {
       type: 'setup_complete';
       model: string;
+      engine?: 'local' | 'gemini' | 'openrouter' | 'meta' | 'omniroute' | 'freellmapi' | 'gateway';
+      onlineFirst?: boolean;
+      localModelStatus?: LocalModelStatus;
     }
+  | { type: 'audio_interrupt'; requestId?: string }
+  | { type: 'creative_result'; job: CreativeJobSnapshot; requestId?: string }
+  | { type: 'local_voice_status'; ready: boolean }
+  | { type: 'local_model_status'; status: LocalModelStatus }
   | {
       type: 'audio';
       data: string;
@@ -450,6 +823,26 @@ export type ServerRelayMessage =
       speaker: 'user' | 'naina';
       text: string;
       final?: boolean;
+      requestId?: string;
+      turnKey?: string;
+      kind?: CaptionEntry['kind'];
+      sourceMeta?: CaptionSourceMeta | null;
+      saveReceipt?: CaptionSaveReceipt | null;
+      retryText?: string | null;
+      speakLocal?: boolean;
+      speakLang?: 'hi' | 'en' | 'hinglish';
+    }
+  | {
+      type: 'installed_apps_catalog';
+      apps: InstalledAppCatalogEntry[];
+      capability?: Record<string, boolean>;
+      timestamp?: number;
+    }
+  | {
+      type: 'user_transcript';
+      text: string;
+      final: boolean;
+      turnId: number;
     }
   | {
       type: 'agent_status';
@@ -462,6 +855,15 @@ export type ServerRelayMessage =
       type: 'pc_control_state';
       enabled: boolean;
       emergencyStopped?: boolean;
+    }
+  | {
+      type: 'pc_control_mode_state';
+      mode: PcPermissionMode;
+      askBeforeOpeningApps: boolean;
+      quickControlsPreference: boolean;
+      quickControlsEnabled: boolean;
+      pcControlEnabled: boolean;
+      backendSynced: boolean;
     }
   | ({
       type: 'pc_control_diagnostic_result';
@@ -496,6 +898,12 @@ export type ServerRelayMessage =
       type: 'target_window_selected';
       window: EligibleWindow | null;
       targets: UITargetSummary[];
+    }
+  | {
+      type: 'assistant_audio_control';
+      action: 'louder' | 'softer' | 'reset';
+      delta: number;
+      requestId?: string | null;
     }
   | {
       type: 'tool_approval_request';
@@ -553,7 +961,32 @@ export type ServerRelayMessage =
       error?: string | null;
       message?: string;
       item?: MemoryItemSummary | null;
+      memoryId?: string | null;
+      relPath?: string | null;
+      undoToken?: string | null;
+      localDbVerified?: boolean;
+      diskConfirmed?: boolean;
+      alreadyInVault?: boolean;
+      canConnectVault?: boolean;
+      canExportToVault?: boolean;
+      cloudSyncStatus?: string;
+      pendingSync?: boolean;
       clearedCount?: number | null;
+    }
+  | {
+      type: 'memory_status';
+      ok: boolean;
+      message: string;
+      memoryId?: string | null;
+      relPath?: string | null;
+      diskConfirmed?: boolean;
+      canConnectVault?: boolean;
+      canExportToVault?: boolean;
+      vaultConnected?: boolean;
+      vaultStatus?: string;
+      storageMode?: string;
+      rememberEnabled?: boolean;
+      pendingSyncCount?: number;
     }
   | {
       type: 'memory_proposal_cancelled';
@@ -567,6 +1000,12 @@ export type ServerRelayMessage =
       type: 'memory_recall_local';
       query: string;
       items: MemoryItemSummary[];
+      answerHint?: MemoryAnswerHint | null;
+      retrievalMode?: string;
+      requestId?: string;
+      turnKey?: string;
+      speakLocal?: boolean;
+      speakLang?: 'hi' | 'en' | 'hinglish';
     }
   | {
       type: 'memory_error';
@@ -575,4 +1014,8 @@ export type ServerRelayMessage =
     }
   | {
       type: 'open_memory_review';
+    }
+  | {
+      type: 'skill_result';
+      result: SkillResult;
     };

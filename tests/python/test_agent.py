@@ -30,7 +30,7 @@ class FakeAppAdapter:
             "chrome": r"C:\Program Files\Google\Chrome\Application\chrome.exe",
             "notepad": r"C:\Windows\System32\notepad.exe",
             "explorer": r"C:\Windows\explorer.exe",
-            "vscode": r"C:\Users\TestUser\AppData\Local\Programs\Microsoft VS Code\Code.exe",
+            "vscode": r"C:\Users\Alex\AppData\Local\Programs\Microsoft VS Code\Code.exe",
             "settings": "ms-settings:",
         }
         return mapping.get(canonical)
@@ -80,7 +80,7 @@ class FakeVolumeAdapter:
         self.muted = muted
 
 
-class TestAgent(unittest.TestCase):
+class TestPhase3AAgent(unittest.TestCase):
     def test_app_manager_allowlist_aliases_and_rejections(self) -> None:
         adapter = FakeAppAdapter()
         mgr = AppManager(adapter=adapter)

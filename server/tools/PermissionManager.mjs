@@ -2,18 +2,46 @@ import crypto from 'node:crypto';
 import {
   CATEGORY_A_ROUTINE_DEVICE_TOOLS,
   CATEGORY_B_POWER_TOOLS,
+  SMART_EVERYDAY_TOOLS,
 } from './ToolRegistry.mjs';
 
 export const DEFAULT_APPROVAL_TTL_MS = 45_000;
+
+export function derivePermissionMode(askBeforeOpeningApps, quickControlsPreference) {
+  if (!askBeforeOpeningApps && quickControlsPreference) return 'smart';
+  if (askBeforeOpeningApps && !quickControlsPreference) return 'ask';
+  return 'custom';
+}
 
 export class PermissionManager {
   constructor(options = {}) {
     this.sessionId = options.sessionId || crypto.randomUUID();
     this.pcControlEnabled = Boolean(options.pcControlEnabled ?? false);
-    this.askBeforeOpeningApps = Boolean(options.askBeforeOpeningApps ?? false);
-    this.quickControlsEnabled = Boolean(
-      options.quickControlsEnabled ?? this.pcControlEnabled
-    );
+    this.emergencyStopLatched = Boolean(options.emergencyStopLatched ?? false);
+    if (this.emergencyStopLatched) {
+      this.pcControlEnabled = false;
+    }
+
+    if (options.permissionMode === 'ask') {
+      this.askBeforeOpeningApps = true;
+      this.quickControlsPreference = false;
+      this.permissionMode = 'ask';
+    } else if (options.permissionMode === 'smart') {
+      this.askBeforeOpeningApps = false;
+      this.quickControlsPreference = true;
+      this.permissionMode = 'smart';
+    } else {
+      const hasExplicitAsk = typeof options.askBeforeOpeningApps === 'boolean';
+      const hasExplicitQuick = typeof options.quickControlsEnabled === 'boolean';
+      this.askBeforeOpeningApps = hasExplicitAsk ? options.askBeforeOpeningApps : false;
+      this.quickControlsPreference = hasExplicitQuick ? options.quickControlsEnabled : true;
+      this.permissionMode =
+        options.permissionMode === 'custom'
+          ? 'custom'
+          : derivePermissionMode(this.askBeforeOpeningApps, this.quickControlsPreference);
+    }
+
+    this.quickControlsEnabled = this.pcControlEnabled && this.quickControlsPreference;
     this.approvalTtlMs = options.approvalTtlMs ?? DEFAULT_APPROVAL_TTL_MS;
     this.cancellationGeneration = 0;
     this.sessionInvalidated = false;
@@ -31,6 +59,14 @@ export class PermissionManager {
     return this.cancellationGeneration;
   }
 
+  getPermissionMode() {
+    return this.permissionMode;
+  }
+
+  getQuickControlsPreference() {
+    return this.quickControlsPreference;
+  }
+
   isPcControlEnabled() {
     return this.pcControlEnabled && !this.sessionInvalidated;
   }
@@ -40,38 +76,90 @@ export class PermissionManager {
   }
 
   isQuickControlsEnabled() {
-    return this.pcControlEnabled && !this.sessionInvalidated && this.quickControlsEnabled;
+    return this.pcControlEnabled && !this.sessionInvalidated && this.quickControlsPreference;
+  }
+
+  isSmartMode() {
+    return (
+      this.permissionMode === 'smart' &&
+      this.isPcControlEnabled() &&
+      !this.askBeforeOpeningApps &&
+      this.quickControlsPreference
+    );
+  }
+
+  setPermissionMode(mode) {
+    // Changing mode preference NEVER auto-enables PC Control.
+    if (mode === 'smart') {
+      this.permissionMode = 'smart';
+      this.askBeforeOpeningApps = false;
+      this.quickControlsPreference = true;
+    } else if (mode === 'ask') {
+      this.permissionMode = 'ask';
+      this.askBeforeOpeningApps = true;
+      this.quickControlsPreference = false;
+    } else if (mode === 'custom') {
+      this.permissionMode = 'custom';
+    }
+    this.quickControlsEnabled = this.isQuickControlsEnabled();
+    return this.permissionMode;
   }
 
   setAskBeforeOpeningApps(ask) {
     // Saving/toggling this preference never auto-enables PC Control.
     this.askBeforeOpeningApps = Boolean(ask);
+    this.permissionMode = derivePermissionMode(
+      this.askBeforeOpeningApps,
+      this.quickControlsPreference
+    );
     return this.askBeforeOpeningApps;
   }
 
   setQuickControlsEnabled(enabled) {
     // Never auto-enables PC Control when turning Quick controls on.
-    this.quickControlsEnabled = Boolean(enabled);
+    this.quickControlsPreference = Boolean(enabled);
+    this.quickControlsEnabled = this.isQuickControlsEnabled();
+    this.permissionMode = derivePermissionMode(
+      this.askBeforeOpeningApps,
+      this.quickControlsPreference
+    );
     return this.isQuickControlsEnabled();
   }
 
-  setPcControlEnabled(enabled) {
+  isEmergencyStopLatched() {
+    return this.emergencyStopLatched;
+  }
+
+  setPcControlEnabled(enabled, { explicitResume = true } = {}) {
     if (this.sessionInvalidated) {
       this.pcControlEnabled = false;
       this.quickControlsEnabled = false;
       return false;
     }
     const next = Boolean(enabled);
+    if (next && this.emergencyStopLatched && !explicitResume) {
+      // Auto-sync / reconnect must keep Emergency Stop latched until owner explicitly resumes.
+      this.pcControlEnabled = false;
+      this.quickControlsEnabled = false;
+      return false;
+    }
+    if (next && explicitResume) {
+      this.emergencyStopLatched = false;
+    }
     this.pcControlEnabled = next;
     if (next) {
-      // Quick controls default to ON whenever PC Control is explicitly enabled.
-      this.quickControlsEnabled = true;
+      // Honor explicit user mode/preference — NEVER silently loosen Ask or Quick controls!
+      this.quickControlsEnabled = this.quickControlsPreference;
     } else {
       this.quickControlsEnabled = false;
       this.cancellationGeneration += 1;
       this.rejectAllPending('pc_control_disabled', 'PC Control was turned off.');
     }
     return this.pcControlEnabled;
+  }
+
+  resumeFromEmergencyStop() {
+    return this.setPcControlEnabled(true, { explicitResume: true });
   }
 
   /**
@@ -170,6 +258,54 @@ export class PermissionManager {
   }
 
   /**
+   * Smart-mode direct execution policy for allowlisted everyday tools:
+   * open_settings_page, set_battery_saver, and single non-dirty close_app.
+   * Requires PC Control ON, Smart mode (askBeforeOpeningApps OFF & quickControlsPreference ON),
+   * unique callId, and verified spoken intent.
+   */
+  authorizeSmartEverydayAction({ callId, tool, userIntentVerified }) {
+    if (this.sessionInvalidated) {
+      return { eligible: false, reason: 'session_closed', message: 'Session is closed.' };
+    }
+    if (!this.pcControlEnabled) {
+      return { eligible: false, reason: 'pc_control_disabled', message: 'PC Control is disabled.' };
+    }
+    if (!SMART_EVERYDAY_TOOLS.has(tool)) {
+      return { eligible: false, reason: 'tool_requires_approval' };
+    }
+    if (this.askBeforeOpeningApps) {
+      return { eligible: false, reason: 'ask_mode_enabled' };
+    }
+    if (!this.quickControlsPreference) {
+      return { eligible: false, reason: 'quick_controls_disabled' };
+    }
+    if (!callId || typeof callId !== 'string') {
+      return { eligible: false, reason: 'invalid_call_id' };
+    }
+    if (
+      this.pending.has(callId) ||
+      this.consumedIds.has(callId) ||
+      this.dispatchedIds.has(callId) ||
+      this.cancelledIds.has(callId)
+    ) {
+      return {
+        eligible: false,
+        reason: 'duplicate_call_id',
+        message: `Duplicate or already-processed tool call ID '${callId}'.`,
+      };
+    }
+    if (!userIntentVerified) {
+      return { eligible: false, reason: 'unverified_direct_intent' };
+    }
+
+    this.consumedIds.add(callId);
+    return {
+      eligible: true,
+      generation: this.cancellationGeneration,
+    };
+  }
+
+  /**
    * Evaluate narrow single-app status inspection eligibility (`check_app_status` or
    * single-app STATUS_QUERY routing). Requires PC Control ON and a unique session callId;
    * intentionally does NOT depend on askBeforeOpeningApps.
@@ -195,54 +331,6 @@ export class PermissionManager {
         reason: 'duplicate_call_id',
         message: `Duplicate or already-processed tool call ID '${callId}'.`,
       };
-    }
-
-    this.consumedIds.add(callId);
-    return {
-      eligible: true,
-      generation: this.cancellationGeneration,
-    };
-  }
-
-  /**
-   * Category A direct execution policy for routine device controls (volume, brightness,
-   * battery, charging, media, read-only system summary, app focus).
-   * Intentionally ignores askBeforeOpeningApps; requires PC Control ON, Quick controls ON,
-   * unique session callId, and verified spoken intent. Never permits Category B power actions.
-   */
-  authorizeRoutineDeviceAction({ callId, tool, userIntentVerified }) {
-    if (this.sessionInvalidated) {
-      return { eligible: false, reason: 'session_closed', message: 'Session is closed.' };
-    }
-    if (!this.pcControlEnabled) {
-      return { eligible: false, reason: 'pc_control_disabled', message: 'PC Control is disabled.' };
-    }
-    if (CATEGORY_B_POWER_TOOLS.has(tool)) {
-      return { eligible: false, reason: 'power_confirmation_required' };
-    }
-    if (!CATEGORY_A_ROUTINE_DEVICE_TOOLS.has(tool)) {
-      return { eligible: false, reason: 'tool_requires_approval' };
-    }
-    if (!callId || typeof callId !== 'string') {
-      return { eligible: false, reason: 'invalid_call_id' };
-    }
-    if (
-      this.pending.has(callId) ||
-      this.consumedIds.has(callId) ||
-      this.dispatchedIds.has(callId) ||
-      this.cancelledIds.has(callId)
-    ) {
-      return {
-        eligible: false,
-        reason: 'duplicate_call_id',
-        message: `Duplicate or already-processed tool call ID '${callId}'.`,
-      };
-    }
-    if (!this.quickControlsEnabled) {
-      return { eligible: false, reason: 'quick_controls_disabled' };
-    }
-    if (!userIntentVerified) {
-      return { eligible: false, reason: 'unverified_routine_intent' };
     }
 
     this.consumedIds.add(callId);
@@ -460,6 +548,7 @@ export class PermissionManager {
   }
 
   triggerEmergencyStop() {
+    this.emergencyStopLatched = true;
     this.pcControlEnabled = false;
     this.quickControlsEnabled = false;
     this.cancellationGeneration += 1;

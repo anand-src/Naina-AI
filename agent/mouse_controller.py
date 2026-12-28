@@ -1,4 +1,4 @@
-"""Bounded, DPI-aware mouse click and scroll controller."""
+"""Bounded, DPI-aware mouse click and scroll controller (Phase 3B)."""
 
 from __future__ import annotations
 

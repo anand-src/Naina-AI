@@ -14,7 +14,7 @@ function createFakeAgentBridge(options: {
   const bridge = {
     getInfo: () => ({
       status: 'online',
-      message: 'Fake Agent Online',
+      message: 'Fake Phase 3D Agent Online',
       hotkey: { registered: true, combo: 'Ctrl+Alt+Shift+X' },
     }),
     on: () => {},
@@ -109,7 +109,7 @@ function createFakeAgentBridge(options: {
   return { bridge, executed, getVolume: () => ({ volume, muted }), getBrightness: () => brightness };
 }
 
-describe('Smart Permissions & Routine Windows Controls (25 Cases)', () => {
+describe('Phase 3D Smart Permissions & Routine Windows Controls (25 Cases)', () => {
   it('enforces Category A direct volume, brightness, battery, media, Ask isolation, and non-action blocks', async () => {
     const fake = createFakeAgentBridge();
     const tm = new ToolManager({
@@ -258,19 +258,32 @@ describe('Smart Permissions & Routine Windows Controls (25 Cases)', () => {
     );
     expect(openRes.response.output.ok).toBe(true);
 
-    // Case 24: Category C sensitive close_app still requires approval
+    // Case 24: In Smart mode, clean single-window close_app runs directly; Ask mode still requires approval
     tm.markModelTurnComplete();
+    tm.setPermissionMode('smart');
     tm.recordUserTranscript('Notepad band karo', true);
-    const closePromise = tm.handleFunctionCall(
+    const closeDirect = await tm.handleFunctionCall(
       { id: 'cls1', name: 'close_app', args: { app_name: 'Notepad' } },
       notify
     );
+    expect(closeDirect.response.output.ok).toBe(true);
+    expect(events.some((e) => e.type === 'tool_approval_request' && e.request.callId === 'cls1')).toBe(false);
+
+    // Ask mode still requires confirmation for close_app
+    tm.markModelTurnComplete();
+    tm.setAskBeforeOpeningApps(true);
+    tm.recordUserTranscript('Calculator band karo', true);
+    const closeAskP = tm.handleFunctionCall(
+      { id: 'cls2-ask', name: 'close_app', args: { app_name: 'Calculator' } },
+      notify
+    );
     await new Promise((r) => setTimeout(r, 20));
-    const closeReq = events.find((e) => e.type === 'tool_approval_request' && e.request.callId === 'cls1');
+    const closeReq = events.find((e) => e.type === 'tool_approval_request' && e.request.callId === 'cls2-ask');
     expect(closeReq).toBeTruthy();
     tm.resolveApproval(closeReq.request.callId, closeReq.request.token, 'cancel');
-    const closeCancelled = await closePromise;
+    const closeCancelled = await closeAskP;
     expect(closeCancelled.response.output.cancelled).toBe(true);
+    tm.setAskBeforeOpeningApps(false);
 
     // Case 21: Disabling PC Control resets to OFF
     tm.setPcControlEnabled(false);

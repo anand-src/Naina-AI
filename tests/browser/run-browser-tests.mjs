@@ -33,8 +33,8 @@ async function run() {
       message: 'Agent Online',
       deps: { pycaw: true, pywin32: true, psutil: true, uiautomation: true },
       approvedLocations: {
-        desktop: 'C:\\Users\\TestUser\\OneDrive\\Desktop',
-        documents: 'C:\\Users\\TestUser\\OneDrive\\Documents',
+        desktop: 'C:\\Users\\Alex\\OneDrive\\Desktop',
+        documents: 'C:\\Users\\Alex\\OneDrive\\Documents',
       },
       hotkey: { registered: true, combo: 'Ctrl+Alt+Shift+X' },
     }),
@@ -430,7 +430,11 @@ async function run() {
     assert.equal(await page.getByTestId('agent-status-badge').textContent(), 'Agent Online');
     assert.equal(await page.getByTestId('pc-control-badge').textContent(), 'PC Control Disabled');
 
-    // 1. Local mic test
+    // Verify NightHome redesigned UI has no 4-tab drawer
+    assert.equal(await page.locator('[role="tab"]').count(), 0, 'Old 4-tab drawer must never be restored');
+
+    // 1. Local mic test via NightHome More menu (Phase 1 regression)
+    await page.locator('.halo-more summary').click();
     await page.getByRole('button', { name: 'Test mic' }).click();
     await page.waitForFunction(() => {
       const el = document.querySelector('[data-testid="mic-meter-percent"]');
@@ -439,12 +443,14 @@ async function run() {
     assert.equal(await page.evaluate(() => window.__TEST_AUDIO__.wsConnections), 0);
     await page.getByRole('button', { name: 'Stop' }).click();
 
-    // 2. Start conversation + enable PC Control
+    // 2. Start conversation + enable PC Control (inside Session controls panel in NightHome UI)
     await page.getByRole('button', { name: 'Start conversation' }).click();
     await page.waitForFunction(
       () => document.querySelector('[data-testid="session-status"]')?.textContent === 'Listening…'
     );
 
+    await page.locator('.halo-more summary').click();
+    await page.getByRole('button', { name: 'Session controls' }).click();
     await page.getByTestId('pc-control-toggle').click();
     await page.waitForFunction(
       () =>
@@ -452,21 +458,25 @@ async function run() {
         'PC Control Enabled'
     );
     const syncText = await page.getByTestId('pc-control-sync-status').textContent();
-    assert.ok(syncText?.includes('Enabled & confirmed'), `Expected confirmed sync status, got ${syncText}`);
+    assert.ok(syncText?.includes('Enabled & synced'), `Expected synced status, got ${syncText}`);
 
-    // manual safe diagnostics ("Test PC Control" & "Test Notepad")
-    await page.getByTestId('test-pc-control-button').click();
+    // Phase 3B.3 manual safe diagnostics ("Test PC Control" & "Test Notepad") now live cleanly under Settings → Advanced
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByTestId('settings-tab-advanced').click();
+    await page.locator('[data-testid="settings-advanced-pane"] summary', { hasText: 'Diagnostics' }).click();
+    await page.getByTestId('test-pc-control-details-button').click();
     await page.waitForFunction(() =>
       document.querySelector('[data-testid="pc-control-diagnostic-result"]')?.textContent?.includes(
         'PC Control connected successfully'
       )
     );
-    await page.getByTestId('test-notepad-button').click();
+    await page.getByTestId('test-notepad-details-button').click();
     await page.waitForFunction(() =>
       document.querySelector('[data-testid="pc-control-diagnostic-result"]')?.textContent?.includes(
         'Notepad launched successfully'
       )
     );
+    await page.getByTestId('settings-close-btn').click();
 
     // 2a. Direct launch sequence with MutationObserver proving ZERO permission dialogs (even transient) ever appeared
     await page.evaluate(() => {
@@ -528,7 +538,7 @@ async function run() {
     );
     modeState.activeCallbacks.onmessage({ serverContent: { turnComplete: true } });
 
-    // Turn 2c: Missing Gemini open_app call when Gemini responds verbally with a false denial
+    // Turn 2c (Phase 3B.3 Stage 1): Missing Gemini open_app call when Gemini responds verbally with a false denial
     // triggers deterministic local router AND suppresses contradictory denial caption/audio!
     const executedBeforeLocalRecovery = modeState.executedTools.length;
     modeState.activeCallbacks.onmessage({
@@ -557,7 +567,7 @@ async function run() {
       'Contradictory denial caption must not be rendered on recovered open_app turn'
     );
 
-    // Turn 2d: Silent turnComplete (no output, no toolCall) shows clear diagnostic + safe Retry button without blind launch!
+    // Turn 2d (Phase 3B.3 Stage 1): Silent turnComplete (no output, no toolCall) shows clear diagnostic + safe Retry button without blind launch!
     const executedBeforeSilent = modeState.executedTools.length;
     modeState.activeCallbacks.onmessage({
       serverContent: { inputTranscription: { text: 'Naina Paint kholo', finished: true } },
@@ -625,11 +635,11 @@ async function run() {
     );
     modeState.activeCallbacks.onmessage({ serverContent: { turnComplete: true } });
 
-    // 2c. Two simultaneous approval calls -> FIFO queue (+1 more waiting), cancel A leaves B intact & executes B
+    // 2c. Two simultaneous approval calls (distinct categories: browser + write) -> FIFO queue (+1 more waiting), cancel A leaves B intact & executes B
     modeState.activeCallbacks.onmessage({
       toolCall: {
         functionCalls: [
-          { id: 'e2e-fifo-A', name: 'close_app', args: { app_name: 'Notepad' } },
+          { id: 'e2e-fifo-A', name: 'open_website', args: { url: 'https://example.com' } },
           { id: 'e2e-fifo-B', name: 'create_file', args: { directory: 'Desktop', filename: 'notes.txt', content: 'BCA Timetable' } },
         ],
       },
@@ -651,17 +661,20 @@ async function run() {
 
     // Verify browser client cannot access desktop SQLite memory controls
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByTestId('settings-tab-privacy').click();
     await page.getByTestId('memory-browser-isolated-notice').waitFor({ state: 'visible' });
     assert.equal(await page.getByTestId('memory-remember-toggle').count(), 0);
     await page.getByRole('button', { name: 'Close', exact: true }).click();
 
-    // Open Activity dialog to verify Direct launch & approved create_file history entries
-    await page.getByRole('button', { name: 'Activity' }).click();
+    // Open Activity via NightHome More menu to verify Direct launch & approved create_file history entries
+    await page.locator('.halo-more summary').click();
+    await page.locator('.halo-more').getByRole('button', { name: 'Activity', exact: true }).click();
     await page.getByTestId('action-history-list').waitFor({ state: 'visible' });
     const historyText = await page.getByTestId('action-history-list').textContent();
     assert.ok(historyText?.includes('Direct launch'));
     assert.ok(historyText?.includes('notes.txt'));
-    await page.getByRole('dialog', { name: 'Activity' }).getByRole('button', { name: 'Close' }).click();
+    await page.locator('.halo-more summary').click();
+    await page.getByRole('button', { name: 'Session controls' }).click();
 
     // 2d. TargetPicker -> select Notepad -> type_text Hindi Unicode preview -> Allow once -> Verified
     await page.getByTestId('refresh-windows-button').click();
@@ -677,13 +690,13 @@ async function run() {
           {
             id: 'e2e-type-hi',
             name: 'type_text',
-            args: { target_id: 't_doc_1', text: 'नमस्ते Anand', require_blank: true },
+            args: { target_id: 't_doc_1', text: 'नमस्ते Alex', require_blank: true },
           },
         ],
       },
     });
     await page.getByTestId('action-confirmation-dialog').waitFor();
-    assert.ok((await page.getByTestId('approval-preview').textContent())?.includes('नमस्ते Anand'));
+    assert.ok((await page.getByTestId('approval-preview').textContent())?.includes('नमस्ते Alex'));
     await page.getByRole('button', { name: 'Allow once' }).click();
     await page.waitForFunction(
       () => document.querySelector('[data-testid="tool-state-badge"]')?.textContent === 'Verified'
@@ -750,7 +763,7 @@ async function run() {
 
     // While an approval modal is open AND sharing is active, Stop sharing & Emergency stop remain accessible inside modal
     modeState.activeCallbacks.onmessage({
-      toolCall: { functionCalls: [{ id: 'e2e-modal-safety', name: 'close_app', args: { app_name: 'Notepad' } }] },
+      toolCall: { functionCalls: [{ id: 'e2e-modal-safety', name: 'create_folder', args: { directory: 'Desktop', folder_name: 'SafetyTest' } }] },
     });
     await page.getByTestId('action-confirmation-dialog').waitFor();
     const permDialog = page.getByRole('dialog', { name: 'Permission required' });
@@ -772,26 +785,30 @@ async function run() {
         'PC Control Disabled'
     );
     await page.getByRole('button', { name: 'PC Control settings' }).click();
-    await page.getByTestId('ask-before-open-toggle').check();
+    await page.getByTestId('mode-radio-ask').check();
     assert.equal(await page.getByTestId('pc-control-badge').textContent(), 'PC Control Disabled');
+    await page.getByTestId('settings-close-btn').click();
 
-    // Open Settings & Activity dialogs and confirm no overflow across required widths
+    // Open Settings & Activity panels cleanly in NightHome
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('dialog', { name: 'Settings' }).waitFor({ state: 'visible' });
     await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('button', { name: 'Activity' }).click();
-    await page.getByRole('dialog', { name: 'Activity' }).waitFor({ state: 'visible' });
+    await page.locator('.halo-more summary').click();
+    await page.locator('.halo-more').getByRole('button', { name: 'Activity', exact: true }).click();
     await page.getByTestId('action-hinglish-reason').first().waitFor({ state: 'visible' });
+    await page.locator('[data-testid="action-history-list"] summary', { hasText: 'Details' }).first().click();
     await page.getByTestId('action-reason-code').first().waitFor({ state: 'visible' });
     const diagText = await page.getByTestId('action-diagnostics').first().textContent();
     assert.ok(diagText?.includes('PC:ON') && diagText?.includes('Dispatch:'));
-    await page.getByRole('dialog', { name: 'Activity' }).getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Close panel' }).click();
 
-    await page.getByRole('button', { name: 'End' }).click();
+    await page.getByRole('button', { name: 'End call' }).click();
     await page.getByRole('button', { name: 'Start conversation' }).click();
     await page.waitForFunction(
       () => document.querySelector('[data-testid="session-status"]')?.textContent === 'Listening…'
     );
+    await page.locator('.halo-more summary').click();
+    await page.getByRole('button', { name: 'Session controls' }).click();
     assert.equal(await page.getByTestId('pc-control-badge').textContent(), 'PC Control Disabled');
 
     // Ask ON persisted across reconnect; PC Control OFF rejects open_app; enabling PC Control lets Ask ON prompt ONCE and never reopen after Cancel
@@ -833,16 +850,20 @@ async function run() {
     assert.equal(modeState.executedTools.length, executedBeforeAskOff);
     modeState.activeCallbacks.onmessage({ serverContent: { turnComplete: true } });
 
-    // Restore Ask OFF preference cleanly
-    await page.getByTestId('ask-before-open-toggle').uncheck();
+    // Restore Smart mode preference cleanly
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByTestId('settings-tab-pc_control').click();
+    await page.getByTestId('mode-radio-smart').check();
+    await page.getByTestId('settings-close-btn').click();
     await page.getByTestId('pc-control-toggle').click();
+    await page.getByRole('button', { name: 'Close panel' }).click();
 
     // Check permanent responsive breakpoints: 320, 390, 1024, 1280, 1536, 1920 px
     for (const width of [320, 390, 1024, 1280, 1536, 1920]) {
       await page.setViewportSize({ width, height: 800 });
       const layout = await page.evaluate(() => {
         const overflow = document.documentElement.scrollWidth > window.innerWidth;
-        const buttons = Array.from(document.querySelectorAll('.call-buttons button, button[aria-label="Settings"], button[aria-label*="Naina"], button[aria-label*="session controls"]'));
+        const buttons = Array.from(document.querySelectorAll('.halo-actions button, .halo-actions summary, button[aria-label*="Naina"], button[aria-label*="session controls"]'));
         const outOfBounds = buttons
           .filter((b) => b instanceof HTMLElement && b.offsetParent !== null)
           .map((b) => b.getBoundingClientRect())
@@ -853,10 +874,12 @@ async function run() {
       assert.equal(layout.outOfBounds, false, `Viewport ${width}px controls must remain inside bounds`);
     }
 
-    // Check active safety + Focus at 320px narrow viewport
+    // Check active safety + Focus + caption positioning inside voice-dock at 320px narrow viewport
     await page.setViewportSize({ width: 320, height: 640 });
+    await page.getByRole('button', { name: 'Screen Vision', exact: true }).click();
     await page.getByTestId('pc-control-toggle').click();
     await page.getByRole('button', { name: 'Start Screen Share' }).click();
+    await page.getByRole('button', { name: 'Close panel' }).click();
     await page.getByRole('button', { name: 'Focus on Naina' }).click();
     const focused320 = await page.evaluate(() => ({
       overflow: document.documentElement.scrollWidth > window.innerWidth,
@@ -867,7 +890,7 @@ async function run() {
     assert.ok(focused320.stopShareBox && focused320.stopShareBox.right <= 321);
     assert.ok(focused320.emergencyBox && focused320.emergencyBox.right <= 321);
     await page.getByRole('button', { name: 'Show session controls' }).click();
-    await page.getByRole('button', { name: 'End' }).click();
+    await page.getByRole('button', { name: 'End call' }).click();
 
     // Check reduced motion hides animated overlays cleanly
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -877,72 +900,33 @@ async function run() {
     });
     assert.equal(auraDisplay, 'none', 'prefers-reduced-motion should hide animated aura overlays');
 
-    // Check VoiceOrb fallback when /naina.png portrait fails to load
+    // Check emergency VoiceOrb fallback when the approved Naina v2 master asset fails to load
     const fallbackPage = await context.newPage();
-    await fallbackPage.route('**/naina.png', (route) => route.abort());
+    await fallbackPage.route('**/assets/naina-v2/character/naina_master_idle.webp', (route) => route.abort());
     await fallbackPage.goto(baseUrl, { waitUntil: 'networkidle' });
-    await fallbackPage.getByTestId('voice-orb').waitFor({ state: 'visible' });
+    await fallbackPage.getByTestId('voice-orb').waitFor({ state: 'visible', timeout: 10_000 });
+    assert.equal(await fallbackPage.locator('section.stage').getAttribute('data-avatar-style'), 'voiceorb');
     await fallbackPage.close();
 
-    // Check lazy loading (2D Classic never requests Three.js chunks or GLB) and 3D -> 2D fallback on asset failure
-    const avatar3dPage = await context.newPage();
-    const assetRequests = [];
-    avatar3dPage.on('request', (req) => {
-      assetRequests.push(req.url());
-    });
-    await avatar3dPage.goto(baseUrl, { waitUntil: 'networkidle' });
-    const stageStyle = await avatar3dPage.locator('section.stage').getAttribute('data-avatar-style');
-    assert.equal(stageStyle, '2d');
-    assert.equal(
-      assetRequests.some((u) => u.includes('Naina_4C.glb') || u.includes('three.module') || u.includes('Avatar3D-')),
-      false,
-      '2D Classic default must never download Three.js or GLB assets'
-    );
-
-    // Block GLB -> choose 3D Preview -> verify graceful fallback to 2D Classic without persisting '3d'
-    await avatar3dPage.route('**/Naina_4C.glb', (route) => route.abort());
-    await avatar3dPage.getByRole('button', { name: 'Settings', exact: true }).click();
-    await avatar3dPage.getByTestId('avatar-style-select').selectOption('3d');
-    await avatar3dPage.getByTestId('avatar-3d-error').waitFor({ state: 'visible' });
-    await avatar3dPage.getByTestId('retry-3d-avatar').waitFor({ state: 'visible' });
-    assert.equal(await avatar3dPage.locator('section.stage').getAttribute('data-avatar-style'), '2d');
-    const storedAfterFail = await avatar3dPage.evaluate(() =>
-      JSON.parse(localStorage.getItem('naina.character.settings.v1') || '{}')
-    );
-    assert.equal(storedAfterFail.avatarStyle, '2d');
-    await avatar3dPage.close();
-
-    // Real GLB + WebGL load & webglcontextlost recovery check (zero stubbed textures)
-    const contextLossPage = await context.newPage();
-    await contextLossPage.goto(baseUrl, { waitUntil: 'networkidle' });
-    await contextLossPage.getByRole('button', { name: 'Settings', exact: true }).click();
-    await contextLossPage.getByTestId('avatar-style-select').selectOption('3d');
+    // Verify approved Naina v2 interactive character loads automatically with ZERO 3D renderer or import UI
+    const animePage = await context.newPage();
+    await animePage.goto(baseUrl, { waitUntil: 'networkidle' });
     try {
-      await contextLossPage.waitForSelector('[data-testid="avatar-3d-stage"][data-avatar-status="ready"]', {
+      await animePage.waitForSelector('[data-testid="anime-portrait-stage"][data-avatar-status="ready"]', {
         timeout: 12_000,
       });
-      const stats = await contextLossPage.evaluate(() => {
-        const stage = document.querySelector('[data-testid="avatar-3d-stage"]');
-        return {
-          primitives: Number(stage?.getAttribute('data-3d-primitives') || 0),
-          skinBound: stage?.getAttribute('data-3d-skin-bound'),
-          morphs: Number(stage?.getAttribute('data-3d-morphs') || 0),
-        };
-      });
-      assert.equal(stats.primitives, 3);
-      assert.equal(stats.skinBound, 'true');
-      assert.equal(stats.morphs, 29);
-
-      // Dispatch webglcontextlost on active 3D canvas and confirm graceful non-looping fallback to 2D Classic
-      await contextLossPage.evaluate(() => {
-        const canvas = document.querySelector('[data-testid="avatar-3d-canvas"]');
-        canvas?.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
-      });
-      await contextLossPage.getByTestId('avatar-3d-error').waitFor({ state: 'visible', timeout: 5000 });
-      assert.equal(await contextLossPage.locator('section.stage').getAttribute('data-avatar-style'), '2d');
-      await contextLossPage.getByTestId('retry-3d-avatar').waitFor({ state: 'visible' });
+      assert.equal(await animePage.locator('section.stage').getAttribute('data-avatar-style'), 'naina-v2');
+      assert.equal(await animePage.locator('[data-testid="avatar-3d-stage"]').count(), 0);
+      assert.equal(await animePage.locator('[data-testid="avatar-3d-canvas"]').count(), 0);
+      assert.equal(await animePage.locator('[data-testid="naina-character-canvas"]').count(), 1);
+      assert.equal(await animePage.locator('[data-testid="ribbon-waveform"]').count(), 1);
+      assert.equal(await animePage.locator('[data-testid="greeting-plate"]').count(), 1);
+      await animePage.getByRole('button', { name: 'Settings', exact: true }).click();
+      assert.equal(await animePage.locator('[data-testid="avatar-library-panel"]').count(), 0);
+      assert.equal(await animePage.locator('[data-testid="avatar-import-3d-btn"]').count(), 0);
+      assert.equal(await animePage.locator('[data-testid="avatar-style-select"]').count(), 0);
     } finally {
-      await contextLossPage.close();
+      await animePage.close();
     }
 
     console.log(

@@ -62,7 +62,7 @@ function measureRegionMaxDisplacement(
   return maxDisp;
 }
 
-describe.skipIf(!fs.existsSync(path.resolve(__dirname, '../../public/avatars/naina/Naina_4C.glb')))('Multi-Primitive GLB Binding & Face Deformation', () => {
+describe('Phase 4C.1 Multi-Primitive GLB Binding & Face Deformation', () => {
   it('binds all 3 morphable Naina_Body primitives regardless of child order and deforms lips, eyelid & smile on Naina_PBR', async () => {
     const gltf = await loadRealNainaGlb();
 

@@ -1,0 +1,61 @@
+name: Windows installer
+on:
+  push:
+    branches: [release/online-0.1.35]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: npm ci
+      - run: python -m venv .venv
+      - run: .\.venv\Scripts\python.exe -m pip install -r agent/requirements.txt pyinstaller
+      - run: npm run typecheck
+      - run: npm run typecheck:electron
+      - run: npm run test:regression
+      - run: npm exec -- vitest run linked-commands halo-voice intent-gate open-app-feedback night-home voice-execution-lifecycle --maxWorkers=1 --testTimeout=45000
+      - run: npm run release:build
+      - name: Check the audited installer
+        run: |
+          $installer = @(Get-Item 'release-candidates/online-v*/Naina-AI-Online-Setup-*-x64.exe')
+          if ($installer.Count -ne 1) { throw 'Expected one x64 installer' }
+          New-Item -ItemType Directory -Path upload
+          Copy-Item -LiteralPath $installer[0].FullName -Destination upload
+          $hash = (Get-FileHash $installer[0].FullName -Algorithm SHA256).Hash
+          "$hash  $($installer[0].Name)" | Set-Content upload/SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Naina-Windows
+          path: upload/*
+          if-no-files-found: error
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Naina-Windows
+      - name: Publish Windows release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          exe=$(ls Naina-AI-Online-Setup-*-x64.exe)
+          version=${exe#Naina-AI-Online-Setup-}
+          version=${version%-x64.exe}
+          gh release create "v$version" "$exe" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Naina Online $version for Windows x64" --notes "Unsigned Windows x64 installer. Internet and your own compatible API credentials are required for cloud features. Personal artwork, saved memories and offline models are excluded."

@@ -60,6 +60,8 @@ export interface Avatar3DMountProps {
     gestureNonce: number;
     quietModeActive: boolean;
     reducedMotion: boolean;
+    floatingMode?: boolean;
+    paused?: boolean;
     level: number;
     readMouth: () => Mouth;
     settings: CharacterSettings;
@@ -332,6 +334,7 @@ export class Naina3DRenderer {
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.12;
+      renderer.setClearColor(0x000000, 0);
       renderer.setPixelRatio(this.pixelRatioFor(opts.getState().settings.quality));
       renderer.setSize(width, height, false);
       renderer.domElement.style.width = '100%';
@@ -364,11 +367,11 @@ export class Naina3DRenderer {
       camera.lookAt(0, 1.27, 0);
       this.camera = camera;
 
-      const hemi = new THREE.HemisphereLight(0xddd4ff, 0x1a1530, 0.72);
+      const hemi = new THREE.HemisphereLight(0xeee5ff, 0x936579, 0.92);
       const key = new THREE.DirectionalLight(0xfff4eb, 1.68);
-      key.position.set(0.85, 1.95, 1.55);
+      key.position.set(0.95, 1.18, 1.8);
       const fill = new THREE.DirectionalLight(0x9a86ff, 0.76);
-      fill.position.set(-1.25, 1.35, 1.05);
+      fill.position.set(-1.25, 0.94, 1.45);
       const rim = new THREE.DirectionalLight(0xc992ff, 1.05);
       rim.position.set(-0.35, 1.85, -1.35);
       scene.add(hemi, key, fill, rim);
@@ -519,8 +522,8 @@ export class Naina3DRenderer {
       const loop = (nowMs: number) => {
         if (this.disposed) return;
         this.rafId = requestAnimationFrame(loop);
-        if (document.hidden) return;
         const snap = opts.getState();
+        if (document.hidden || snap.paused) return;
         const baseInterval = frameIntervalForQuality(
           snap.settings.quality,
           snap.mode === 'speaking'
@@ -614,15 +617,23 @@ export class Naina3DRenderer {
         ? Math.max(0.65, Math.min(1.45, snap.settings.brightness))
         : 1.0;
 
+    // Frame face, headset, hair bun, and waving hand cleanly in tall-narrow floating mode
+    const floatZoom = snap.floatingMode ? 0.78 : 1.0;
+    const floatYShift = snap.floatingMode ? 0.015 : 0.014;
+
     this.camera.position.set(
       this.baseCamPos.x,
-      this.baseCamPos.y + vOffset,
-      this.baseCamPos.z / zoom
+      this.baseCamPos.y + vOffset + floatYShift,
+      this.baseCamPos.z / (zoom * floatZoom)
     );
-    this.camera.lookAt(this.baseLookAt.x, this.baseLookAt.y + vOffset, this.baseLookAt.z);
+    this.camera.lookAt(
+      this.baseLookAt.x,
+      this.baseLookAt.y + vOffset + floatYShift,
+      this.baseLookAt.z
+    );
     this.renderer.toneMappingExposure = 1.12 * bright;
     if (this.lights) {
-      this.lights.hemi.intensity = 0.72 * bright;
+      this.lights.hemi.intensity = 0.92 * bright;
       this.lights.key.intensity = 1.68 * bright;
       this.lights.fill.intensity = 0.76 * bright;
       this.lights.rim.intensity = 1.05 * bright;

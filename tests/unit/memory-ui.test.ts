@@ -91,7 +91,7 @@ function renderApp(session: LiveSession) {
   });
 }
 
-describe('UI Components, Proactive Suppression, Quiet Mode & Memory Isolation', () => {
+describe('Phase 5 UI Components, Proactive Suppression, Quiet Mode & Memory Isolation', () => {
   it('shows proactive study suggestion during idle and suppresses during screen sharing, quiet mode, or approvals', async () => {
     const { sm, mockSession } = createIdleMockSession();
     (window as unknown as { __nainaProactiveIdleMs?: number }).__nainaProactiveIdleMs = 25;
@@ -158,8 +158,12 @@ describe('UI Components, Proactive Suppression, Quiet Mode & Memory Isolation', 
     await renderApp(mockSession);
 
     await act(async () => {
-      const btn = document.querySelector('button[aria-label="Settings"]') as HTMLButtonElement;
+      const btn = Array.from(document.querySelectorAll('nav button')).find(btn => btn.textContent?.trim() === 'Settings') as HTMLButtonElement;
       btn.click();
+    });
+    await act(async () => {
+      const tab = document.querySelector('[data-testid="settings-tab-privacy"]') as HTMLButtonElement;
+      tab.click();
     });
     expect(document.querySelector('[data-testid="memory-browser-isolated-notice"]')).toBeTruthy();
     expect(document.querySelector('[data-testid="memory-remember-toggle"]')).toBeNull();

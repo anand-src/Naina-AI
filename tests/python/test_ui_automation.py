@@ -134,7 +134,7 @@ def make_window(hwnd: int, app: str, title: str, dpi: int = 96, left: int = 100,
     )
 
 
-class TestUIAutomation(unittest.TestCase):
+class TestPhase3BUIAutomation(unittest.TestCase):
     def test_blocked_windows_and_dpi_multi_monitor_coords(self) -> None:
         self.assertTrue(is_blocked_window("Windows PowerShell", "powershell.exe", "ConsoleWindowClass"))
         self.assertTrue(is_blocked_window("Naina · Voice Assistant", "chrome.exe", "Chrome_WidgetWin_1"))
@@ -210,7 +210,7 @@ class TestUIAutomation(unittest.TestCase):
         doc_id = targets_by_name["Text Editor"]
 
         # 1. Hindi + English Unicode insertion with blank-doc verification
-        hindi_text = "नमस्ते Anand, आज BCA की पढ़ाई करनी है।"
+        hindi_text = "नमस्ते Alex, आज BCA की पढ़ाई करनी है।"
         typed = coord.type_text(doc_id, hindi_text, require_blank=True)
         self.assertTrue(typed["ok"])
         self.assertTrue(typed["verified"])

@@ -1,5 +1,13 @@
 export { MemoryCrypto, PROTECTION_DPAPI, PROTECTION_PLAIN } from './MemoryCrypto.mjs';
 export { MemoryStore, resolveDesktopMemoryDbPath, DEFAULT_MEMORY_SETTINGS } from './MemoryStore.mjs';
 export { MemoryService } from './MemoryService.mjs';
-export { classifyMemoryOrQuietUtterance, MEMORY_INTENTS } from './MemoryIntentClassifier.mjs';
+export { MemoryRetriever, formatLocalDayKey, formatLocalIsoWithOffset, benchmarkSemanticRetrieval } from './MemoryRetriever.mjs';
+export { ObsidianVaultAdapter, MANAGED_ROOT_NAME, CATEGORY_TO_FOLDER, APPROVED_FOLDERS } from './ObsidianVaultAdapter.mjs';
+export { classifyMemoryOrQuietUtterance, MEMORY_INTENTS, extractAllDurableMemoryCandidates, extractDurableMemoryCandidate } from './MemoryIntentClassifier.mjs';
 export { MEMORY_CATEGORIES, detectSensitiveOrForbiddenMemory } from './MemorySafety.mjs';
+export { extractStructuredFacts, extractWithOptionalLlmAssist, validateFactAgainstSource } from './MemoryExtractor.mjs';
+export { normalizeMemoryQueryAliases, normalizeMemorySentence, resolveRelativeWeekdayKolkata } from './MemoryNormalizer.mjs';
+export { isDiagnosticOrTestMemory, isUntrustedOrHypotheticalText, evaluateSavePolicy, MEMORY_CONFIDENCE } from './MemoryPolicy.mjs';
+export { MemoryConsolidator } from './MemoryConsolidator.mjs';
+export { resolveWorkingContextReference, classifyParaphraseTopic } from './MemoryResolver.mjs';
+export { buildPersonalizationContext } from './MemoryContextBuilder.mjs';

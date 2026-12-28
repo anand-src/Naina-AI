@@ -1,4 +1,4 @@
-"""Safe Windows file and folder operations."""
+"""Safe Windows file and folder operations for Phase 3A."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ class FileManager:
         encoded = content.encode("utf-8")
         if len(encoded) > MAX_FILE_CONTENT_BYTES:
             raise ValueError(
-                f"File content exceeds the {MAX_FILE_CONTENT_BYTES // 1024} KiB safety limit."
+                f"File content exceeds the {MAX_FILE_CONTENT_BYTES // 1024} KiB Phase 3A safety limit."
             )
 
         clean_name = validate_single_segment_name(filename, kind="file", allow_extension=True)
@@ -60,7 +60,7 @@ class FileManager:
             fd = os.open(str(target_path), flags, 0o644)
         except FileExistsError:
             raise FileExistsError(
-                f"File '{clean_name}' already exists in '{target_dir}'. Overwriting is disabled."
+                f"File '{clean_name}' already exists in '{target_dir}'. Overwriting is disabled in Phase 3A."
             )
 
         try:

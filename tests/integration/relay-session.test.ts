@@ -475,6 +475,8 @@ describe('LiveSession lifecycle, mute, and reconnect cycles', () => {
       captionsEnabled: true,
     });
     await vi.waitFor(() => expect(session.state.getState().status).toBe('connecting'));
+    // Connecting is reserved synchronously, before mic permission is requested.
+    await vi.waitFor(()=>expect(holdPermissionResolve).toBeTypeOf('function'));
     await session.end();
     holdPermissionResolve!();
     await pendingStart;
@@ -636,7 +638,7 @@ describe('LiveSession lifecycle, mute, and reconnect cycles', () => {
   });
 });
 
-describe('PC control permission sync and recovery', () => {
+describe('Phase 3B.3 PC control permission sync and recovery', () => {
   const relays: Array<ReturnType<typeof createRelayServer>> = [];
 
   afterEach(async () => {
@@ -1019,7 +1021,7 @@ describe('PC control permission sync and recovery', () => {
   });
 });
 
-describe('turn gating, silent-turn diagnostics, and sync failure tracking', () => {
+describe('Phase 3B.3 Stage 1 turn gating, silent-turn diagnostics, and sync failure tracking', () => {
   const relays: Array<ReturnType<typeof createRelayServer>> = [];
 
   afterEach(async () => {
@@ -1587,6 +1589,59 @@ describe('turn gating, silent-turn diagnostics, and sync failure tracking', () =
           (m) => m.type === 'tool_status' && m.tool === 'open_app' && m.target === 'calculator' && m.state === 'cancelled'
         )
       ).toBe(true)
+    );
+
+    ws.close();
+  });
+
+  it('suppresses phantom typed echo without speech audio while allowing intentional spoken repetition with speech audio (#43)', async () => {
+    const gemini = createFakeGeminiHarness();
+    const relay = createRelayServer({
+      port: 0,
+      getEnvApiKey: () => 'test-secret-key',
+      connectGemini: gemini.connector,
+      enableAgent: false,
+    });
+    relays.push(relay);
+    const { port } = await relay.start();
+    const origin = `http://127.0.0.1:${port}`;
+    const ws = await connectClient(`ws://127.0.0.1:${port}/ws`, origin);
+    const msgs: Array<Record<string, unknown>> = [];
+    ws.on('message', (d) => msgs.push(JSON.parse(String(d))));
+
+    ws.send(JSON.stringify({ type: 'setup', language: 'auto', voice: 'Aoede', captionsEnabled: true }));
+    await gemini.waitConnected();
+    gemini.emit({ setupComplete: { sessionId: 'echo-s1' } });
+    await vi.waitFor(() => expect(msgs.some((m) => m.type === 'setup_complete')).toBe(true));
+
+    // 1. User sends a typed question -> emits 1 user caption
+    ws.send(JSON.stringify({ type: 'chat_text', text: 'Aaj ka din kaisa hai?', requestId: 'req-typed-1' }));
+    await vi.waitFor(() =>
+      expect(msgs.filter((m) => m.type === 'caption' && m.speaker === 'user')).toHaveLength(1)
+    );
+
+    // 2. Phantom inputTranscription echo WITHOUT speech audio -> suppressed cleanly (still 1 user caption)
+    gemini.emit({
+      serverContent: { inputTranscription: { text: 'Aaj ka din kaisa hai?', finished: true } },
+    });
+    gemini.emit({
+      serverContent: { outputTranscription: { text: 'Bahut achha hai.', finished: true }, turnComplete: true },
+    });
+    await vi.waitFor(() =>
+      expect(msgs.some((m) => m.type === 'caption' && m.speaker === 'naina')).toBe(true)
+    );
+    expect(msgs.filter((m) => m.type === 'caption' && m.speaker === 'user')).toHaveLength(1);
+
+    // 3. Intentional spoken repetition WITH real PCM speech audio within 4s -> NOT suppressed (now 2 user captions!)
+    const speechSamples = new Int16Array(320).fill(3200);
+    const speechB64 = Buffer.from(speechSamples.buffer).toString('base64');
+    ws.send(JSON.stringify({ type: 'audio', mimeType: 'audio/pcm;rate=16000', data: speechB64 }));
+    await new Promise((r) => setTimeout(r, 25));
+    gemini.emit({
+      serverContent: { inputTranscription: { text: 'Aaj ka din kaisa hai?', finished: true } },
+    });
+    await vi.waitFor(() =>
+      expect(msgs.filter((m) => m.type === 'caption' && m.speaker === 'user')).toHaveLength(2)
     );
 
     ws.close();

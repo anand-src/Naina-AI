@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Naina AI Browser Bridge",
+  "version": "0.1.21",
+  "description": "Optional user-installed extension for Naina AI tab & visible page assistance. Never accesses cookies or passwords.",
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "nativeMessaging"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

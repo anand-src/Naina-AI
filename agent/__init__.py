@@ -1,1 +1,1 @@
-"""Naina Windows Local Automation Agent."""
+"""Naina Windows Local Automation Agent (Phase 3A)."""

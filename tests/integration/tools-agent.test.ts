@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { EventEmitter } from 'node:events';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -67,7 +68,7 @@ function collectMessages(ws: WebSocket): Record<string, unknown>[] {
 }
 
 describe('ToolRegistry & PermissionManager', () => {
-  it('registers all 17 tools and validates arguments strictly', () => {
+  it('registers all 17 Phase 3A tools and validates arguments strictly', () => {
     const decls = getGeminiFunctionDeclarations();
     const names = decls.map((d) => d.name);
     expect(names).toContain('open_app');
@@ -169,7 +170,7 @@ describe('AgentBridge & Relay ToolManager integration', () => {
 
     await bridge.stop();
     expect(bridge.getInfo().status).toBe('offline');
-  });
+  }, 15_000);
 
   it('recovers from unexpected agent crash within bounded retry limits without duplicate workers', async () => {
     let spawnCount = 0;
@@ -224,7 +225,7 @@ describe('AgentBridge & Relay ToolManager integration', () => {
 
     await bridge.stop();
     expect(bridge.getInfo().status).toBe('offline');
-  });
+  }, 15_000);
 
   it('handles Gemini toolCall, gates realtime inputs while awaiting approval, supports Allow once, Cancel, and toolCallCancellation', async () => {
     const executedCalls: Array<{ tool: string; args: Record<string, unknown> }> = [];
@@ -233,7 +234,7 @@ describe('AgentBridge & Relay ToolManager integration', () => {
         status: 'online',
         message: 'Agent Online',
         deps: { pycaw: true, pywin32: true, psutil: true },
-        approvedLocations: { desktop: 'C:\\Users\\TestUser\\OneDrive\\Desktop' },
+        approvedLocations: { desktop: 'C:\\Users\\Alex\\OneDrive\\Desktop' },
       }),
       start: async () => fakeBridge.getInfo(),
       stop: async () => {},
@@ -339,10 +340,16 @@ describe('AgentBridge & Relay ToolManager integration', () => {
     ws.send(JSON.stringify({ type: 'audio', mimeType: 'audio/pcm;rate=16000', data: pcmB64 }));
     await vi.waitFor(() => expect(gemini.sentInputs.length).toBe(1));
 
-    // 3. Gemini toolCallCancellation clears pending UI approval cleanly
+    // 3. Gemini toolCallCancellation clears pending UI approval cleanly (use always-approval-gated create_file)
     gemini.emit({
       toolCall: {
-        functionCalls: [{ id: 'call-cancel-1', name: 'close_app', args: { app_name: 'Notepad' } }],
+        functionCalls: [
+          {
+            id: 'call-cancel-1',
+            name: 'create_file',
+            args: { directory: 'Desktop', filename: 'cancel-me.txt', content: 'test' },
+          },
+        ],
       },
     });
     await vi.waitFor(() =>

@@ -50,17 +50,75 @@ class PsutilBatteryAdapter:
 
 
 class PsutilSystemInfoAdapter:
+    _cached_gpu: Optional[str] = None
+    _cached_gpu_ts: float = 0.0
+
+    def _read_gpu_name(self) -> str:
+        import time
+
+        now = time.monotonic()
+        if PsutilSystemInfoAdapter._cached_gpu is not None and (now - PsutilSystemInfoAdapter._cached_gpu_ts) < 60.0:
+            return PsutilSystemInfoAdapter._cached_gpu
+        gpu = "Unavailable"
+        if os.name == "nt":
+            try:
+                proc = subprocess.run(
+                    [
+                        "powershell.exe",
+                        "-NoProfile",
+                        "-Command",
+                        "(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Name)",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=3.0,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+                line = (proc.stdout or "").strip()
+                if proc.returncode == 0 and line:
+                    gpu = line[:96]
+            except Exception:
+                pass
+        PsutilSystemInfoAdapter._cached_gpu = gpu
+        PsutilSystemInfoAdapter._cached_gpu_ts = now
+        return gpu
+
     def read_summary(self) -> dict:
+        import platform
+        import time
         import psutil
 
         now = datetime.datetime.now()
+        vm = psutil.virtual_memory()
+        disk_root = os.environ.get("SystemDrive", "C:") + "\\" if os.name == "nt" else "/"
+        disk_pct = None
+        disk_free_gb = None
+        try:
+            du = psutil.disk_usage(disk_root)
+            disk_pct = round(float(du.percent), 1)
+            disk_free_gb = round(du.free / (1024 ** 3), 1)
+        except Exception:
+            pass
+        uptime_secs = None
+        try:
+            uptime_secs = int(max(0, time.time() - psutil.boot_time()))
+        except Exception:
+            pass
         return {
             "date": now.strftime("%Y-%m-%d"),
             "day": now.strftime("%A"),
             "time_24h": now.strftime("%H:%M"),
             "time_12h": now.strftime("%I:%M %p").lstrip("0"),
             "cpu_percent": round(float(psutil.cpu_percent(interval=0.05)), 1),
-            "ram_percent": round(float(psutil.virtual_memory().percent), 1),
+            "cpu_count": int(psutil.cpu_count(logical=True) or 0),
+            "ram_percent": round(float(vm.percent), 1),
+            "ram_used_gb": round(vm.used / (1024 ** 3), 1),
+            "ram_total_gb": round(vm.total / (1024 ** 3), 1),
+            "disk_used_percent": disk_pct,
+            "disk_free_gb": disk_free_gb,
+            "uptime_seconds": uptime_secs,
+            "windows_version": f"{platform.system()} {platform.release()} ({platform.version()})"[:80],
+            "gpu_name": self._read_gpu_name(),
         }
 
 
@@ -254,7 +312,15 @@ class SystemManager:
             "time_24h": info["time_24h"],
             "time_12h": info["time_12h"],
             "cpu_percent": info["cpu_percent"],
+            "cpu_count": info.get("cpu_count"),
             "ram_percent": info["ram_percent"],
+            "ram_used_gb": info.get("ram_used_gb"),
+            "ram_total_gb": info.get("ram_total_gb"),
+            "disk_used_percent": info.get("disk_used_percent"),
+            "disk_free_gb": info.get("disk_free_gb"),
+            "uptime_seconds": info.get("uptime_seconds"),
+            "windows_version": info.get("windows_version"),
+            "gpu_name": info.get("gpu_name"),
             "has_battery": batt["has_battery"],
             "battery_percent": batt["percent"],
             "power_plugged": batt["power_plugged"],

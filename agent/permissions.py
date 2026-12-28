@@ -1,4 +1,4 @@
-"""Security, allowlists, and Windows Known Folder validation."""
+"""Security, allowlists, and Windows Known Folder validation for Phase 3A."""
 
 from __future__ import annotations
 
@@ -276,6 +276,7 @@ SITE_SHORTCUTS = {
     "github": "https://github.com",
     "gmail": "https://mail.google.com",
     "wikipedia": "https://www.wikipedia.org",
+    "whatsapp": "https://web.whatsapp.com/",
 }
 
 

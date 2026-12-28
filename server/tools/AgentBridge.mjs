@@ -77,6 +77,7 @@ export class AgentBridge extends EventEmitter {
     this.spawnImpl = options.spawnImpl ?? spawn;
     this.pythonCommandOverride = options.pythonCommand ?? null;
     this.agentExecutableOverride = options.agentExecutable ?? null;
+    this.envOverrides = options.envOverrides ?? {};
     this.readyTimeoutMs = options.readyTimeoutMs ?? 8000;
     this.healthIntervalMs = options.healthIntervalMs ?? 20_000;
     this.maxRestartsInWindow = options.maxRestartsInWindow ?? 3;
@@ -169,6 +170,7 @@ export class AgentBridge extends EventEmitter {
           windowsHide: true,
           env: {
             ...process.env,
+            ...this.envOverrides,
             PYTHONUTF8: '1',
             PYTHONIOENCODING: 'utf-8',
           },
@@ -213,6 +215,11 @@ export class AgentBridge extends EventEmitter {
         if (msg.type === 'emergency_hotkey') {
           this.cancelQueued('emergency_stopped');
           this.emit('emergency_hotkey', msg);
+          return;
+        }
+
+        if (msg.type === 'wake_detected') {
+          this.emit('wake_detected', msg);
           return;
         }
 
@@ -391,6 +398,7 @@ export class AgentBridge extends EventEmitter {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pendingRequests.delete(id);
+        this._sendCooperativeCancel(id);
         if (onAbort && signal) signal.removeEventListener('abort', onAbort);
         reject(
           new Error(
@@ -532,6 +540,119 @@ export class AgentBridge extends EventEmitter {
       item?.reject(makeCancelError(reason, 'Queued action cancelled by Emergency Stop.'));
     }
     return cancelledCount;
+  }
+
+  async getWakeStatus() {
+    if (!this.child || this.status !== 'online') {
+      return {
+        available: false,
+        engine: 'none',
+        enModelPresent: false,
+        hiModelPresent: false,
+        loaded: false,
+        enabled: false,
+        missingReason: 'Windows local agent is offline.',
+      };
+    }
+    return this._sendRequest({ type: 'wake_status' }, 4000);
+  }
+
+  async getCommandVoiceStatus() {
+    if (!this.child || this.status !== 'online') return { available: false };
+    return this._sendRequest({ type: 'command_voice_status' }, 3000);
+  }
+
+  async transcribeCommand(pcmBase64, language, signal, options = {}) {
+    if (!this.child || this.status !== 'online') return { ok: false };
+    const allowWhisperRecovery = options?.allowWhisperRecovery !== false;
+    return this._sendRequest(
+      { type: 'command_transcribe', pcmBase64, language, allowWhisperRecovery },
+      18_000,
+      { signal }
+    );
+  }
+
+  async configureWake(options = {}) {
+    if (!this.child || this.status !== 'online') {
+      throw new Error('Windows local agent is offline.');
+    }
+    return this._sendRequest({ type: 'wake_configure', ...options }, 15_000);
+  }
+
+  feedWakePcm(pcmBase64, generation) {
+    if (!this.child || this.status !== 'online') return false;
+    if (!pcmBase64 || typeof pcmBase64 !== 'string') return false;
+    try {
+      this.child.stdin.write(
+        `${JSON.stringify({ type: 'wake_feed', pcmBase64, generation })}\n`
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async resetWake(generation) {
+    if (!this.child || this.status !== 'online') return { ok: true };
+    return this._sendRequest({ type: 'wake_reset', generation }, 3000);
+  }
+
+  async disableWake(unload = true) {
+    if (!this.child || this.status !== 'online') return { ok: true };
+    return this._sendRequest({ type: 'wake_disable', unload }, 3000);
+  }
+
+  async getEmbeddingStatus() {
+    if (!this.child || this.status !== 'online') {
+      return {
+        ok: false,
+        runtimeAvailable: false,
+        activeModelId: null,
+        verified: false,
+        download: { active: false, status: 'idle', percent: 0, bytes_downloaded: 0, total_bytes: 0 },
+        models: [],
+        error: 'Windows local agent is offline.',
+      };
+    }
+    return this._sendRequest({ type: 'embedding_status' }, 5000);
+  }
+
+  async downloadEmbeddingModel(modelId, sync = false) {
+    if (!this.child || this.status !== 'online') {
+      return { ok: false, error: 'Windows local agent is offline.' };
+    }
+    return this._sendRequest({ type: 'embedding_download', modelId, sync }, sync ? 300_000 : 8000);
+  }
+
+  async cancelEmbeddingDownload() {
+    if (!this.child || this.status !== 'online') return { ok: false };
+    return this._sendRequest({ type: 'embedding_cancel' }, 4000);
+  }
+
+  async loadEmbeddingModel(modelId) {
+    if (!this.child || this.status !== 'online') {
+      return { ok: false, error: 'Windows local agent is offline.', activeModelId: null };
+    }
+    return this._sendRequest({ type: 'embedding_load', modelId }, 30_000);
+  }
+
+  async unloadEmbeddingModel() {
+    if (!this.child || this.status !== 'online') return { ok: true, activeModelId: null };
+    return this._sendRequest({ type: 'embedding_unload' }, 5000);
+  }
+
+  async removeEmbeddingModel(modelId) {
+    if (!this.child || this.status !== 'online') {
+      return { ok: false, error: 'Windows local agent is offline.' };
+    }
+    return this._sendRequest({ type: 'embedding_remove', modelId }, 10_000);
+  }
+
+  async embedTexts(texts, kind = 'passage') {
+    if (!this.child || this.status !== 'online') {
+      return { ok: false, vectors: [], error: 'Windows local agent is offline.' };
+    }
+    return this._sendRequest({ type: 'embedding_embed', texts, kind }, 30_000);
   }
 
   async stop() {

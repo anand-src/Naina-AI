@@ -1,8 +1,8 @@
 {
   "name": "naina-voice",
-  "version": "0.1.1",
+  "version": "0.1.35",
   "private": true,
-  "description": "Naina — Personal Windows AI Voice Assistant",
+  "description": "Naina AI Windows voice assistant",
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n relay,web -c cyan,green \"node server/relay.mjs\" \"vite\"",
@@ -18,7 +18,7 @@
     "desktop:dev": "npm.cmd run desktop:build:electron && concurrently -k -n vite,desktop -c green,magenta \"vite\" \"node scripts/wait-and-desktop.mjs\"",
     "release:icon": "node scripts/generate-icon.mjs",
     "release:agent": "node scripts/build-agent.mjs",
-    "release:build": "node scripts/build-release.mjs",
+    "release:build": "node scripts/build-release.mjs --mode online --setup-only",
     "test:desktop": "node tests/desktop/run-desktop-tests.mjs",
     "test:release": "node tests/desktop/run-packaged-release-tests.mjs",
     "test": "vitest run",
@@ -31,10 +31,12 @@
   },
   "dependencies": {
     "@google/genai": "^3.12.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "three": "^0.188.0",
-    "ws": "^8.23.4"
+    "ws": "^8.23.4",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

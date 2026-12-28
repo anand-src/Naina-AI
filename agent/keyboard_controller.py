@@ -1,4 +1,4 @@
-"""Bounded Unicode keyboard typing and safe navigation shortcuts."""
+"""Bounded Unicode keyboard typing and safe navigation shortcuts (Phase 3B)."""
 
 from __future__ import annotations
 

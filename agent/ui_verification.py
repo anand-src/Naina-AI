@@ -1,4 +1,4 @@
-"""Post-action UI verification helpers."""
+"""Post-action UI verification helpers (Phase 3B)."""
 
 from __future__ import annotations
 

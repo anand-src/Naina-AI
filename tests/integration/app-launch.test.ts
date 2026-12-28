@@ -51,7 +51,7 @@ function collectMessages(ws: WebSocket): Record<string, unknown>[] {
   return list;
 }
 
-describe('Direct App Launching & UserIntentGate', () => {
+describe('Phase 3B Direct App Launching & UserIntentGate', () => {
   const relays: Array<ReturnType<typeof createRelayServer>> = [];
 
   afterEach(async () => {
@@ -898,7 +898,7 @@ describe('Direct App Launching & UserIntentGate', () => {
 
     ws.send(JSON.stringify({ type: 'setup', language: 'hinglish', voice: 'Aoede', captionsEnabled: true }));
     await gemini.waitConnected();
-    gemini.emit({ setupComplete: { sessionId: 'launch-timing' } });
+    gemini.emit({ setupComplete: { sessionId: 'phase3b2-timing' } });
     await vi.waitFor(() => expect(messages.some((m) => m.type === 'setup_complete')).toBe(true));
 
     ws.send(JSON.stringify({ type: 'pc_control_state', enabled: true }));

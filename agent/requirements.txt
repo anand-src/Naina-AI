@@ -1,3 +1,9 @@
 pycaw>=20240210
 pywin32>=308
 psutil>=6.1.0
+vosk==0.3.41
+Pillow==13.0.0
+pypdf==7.4.2
+requests>=2.32.0
+onnxruntime>=1.20.0
+numpy>=2.0.0

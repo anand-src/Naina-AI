@@ -34,6 +34,8 @@ BLOCKED_TITLE_MARKERS = (
     "naina ai",
     "naina voice",
     "naina assistance",
+    "floating naina",
+    "naina floating",
     "user account control",
     "windows security",
     "administrator:",
@@ -110,6 +112,12 @@ class WindowBackend(Protocol):
 class Win32WindowBackend:
     """Real Win32 / DPI / Multi-Monitor window backend."""
 
+    def __init__(self, catalog: object | None = None) -> None:
+        self._catalog = catalog
+
+    def set_catalog(self, catalog: object | None) -> None:
+        self._catalog = catalog
+
     def _get_dpi_and_monitor(self, hwnd: int) -> tuple[int, float, tuple[int, int, int, int]]:
         dpi = 96
         mon_rect = (0, 0, 1920, 1080)
@@ -145,7 +153,7 @@ class Win32WindowBackend:
                 continue
         return out
 
-    def _match_allowlisted_app(self, process_name: str, title: str, class_name: str) -> Optional[str]:
+    def _match_allowlisted_app(self, process_name: str, title: str, class_name: str) -> Optional[tuple[str, str]]:
         pname_lower = process_name.lower()
         for canonical, meta in APP_DEFINITIONS.items():
             if any(p.lower() == pname_lower for p in meta["process_names"]):
@@ -154,7 +162,17 @@ class Win32WindowBackend:
                 if canonical == "calculator" and pname_lower == "applicationframehost.exe":
                     if "calculator" not in title.lower():
                         return None
-                return canonical
+                return canonical, meta["display_name"]
+        if self._catalog is not None:
+            for entry in getattr(self._catalog, "_entries", {}).values():
+                if entry.id in APP_DEFINITIONS or not entry.installed:
+                    continue
+                procs = [p.lower() for p in entry.process_names]
+                if pname_lower == "applicationframehost.exe":
+                    if any(h.lower() in title.lower() for h in entry.title_hints):
+                        return entry.id, entry.name
+                elif pname_lower in procs:
+                    return entry.id, entry.name
         return None
 
     def list_windows(self) -> List[WindowInfo]:
@@ -176,9 +194,10 @@ class Win32WindowBackend:
             pname = pid_names.get(int(pid), "")
             if is_blocked_window(title, pname, cls):
                 return True
-            canonical = self._match_allowlisted_app(pname, title, cls)
-            if not canonical:
+            matched_app = self._match_allowlisted_app(pname, title, cls)
+            if not matched_app:
                 return True
+            canonical, display_name = matched_app
             rect = win32gui.GetWindowRect(hwnd)
             dpi, scale, mon = self._get_dpi_and_monitor(hwnd)
             results.append(
@@ -186,7 +205,7 @@ class Win32WindowBackend:
                     hwnd=int(hwnd),
                     pid=int(pid),
                     app=canonical,
-                    display_name=APP_DEFINITIONS[canonical]["display_name"],
+                    display_name=display_name,
                     process_name=pname,
                     class_name=cls,
                     title=title,
@@ -222,6 +241,52 @@ class Win32WindowBackend:
 
     def focus_window(self, hwnd: int) -> bool:
         return bring_hwnd_to_foreground(hwnd)
+
+    def set_window_state(self, hwnd: int, state: str) -> bool:
+        import win32con
+        import win32gui
+
+        if not win32gui.IsWindow(hwnd):
+            return False
+        if state == "minimize":
+            win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
+            return bool(win32gui.IsIconic(hwnd))
+        if state == "maximize":
+            win32gui.ShowWindow(hwnd, win32con.SW_MAXIMIZE)
+            return True
+        if state == "restore":
+            win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
+            return True
+        return False
+
+    def move_window(self, hwnd: int, x: int, y: int, width: int, height: int) -> bool:
+        import win32con
+        import win32gui
+
+        if not win32gui.IsWindow(hwnd):
+            return False
+        win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
+        win32gui.MoveWindow(hwnd, int(x), int(y), int(width), int(height), True)
+        return True
+
+    def get_work_area(self, hwnd: int) -> tuple[int, int, int, int]:
+        try:
+            import win32api
+
+            hmon = win32api.MonitorFromWindow(hwnd, 2)
+            info = win32api.GetMonitorInfo(hmon)
+            wa = info.get("Work")
+            if wa and len(wa) == 4:
+                return (int(wa[0]), int(wa[1]), int(wa[2]), int(wa[3]))
+        except Exception:
+            pass
+        return (0, 0, 1920, 1032)
+
+    def is_hung(self, hwnd: int) -> bool:
+        try:
+            return bool(ctypes.windll.user32.IsHungAppWindow(hwnd))
+        except Exception:
+            return False
 
 
 def bring_hwnd_to_foreground(hwnd: int) -> bool:
@@ -280,14 +345,46 @@ def bring_hwnd_to_foreground(hwnd: int) -> bool:
 
 
 class WindowManager:
-    def __init__(self, backend: WindowBackend | None = None) -> None:
-        self._backend = backend or Win32WindowBackend()
+    def __init__(self, backend: WindowBackend | None = None, catalog: object | None = None) -> None:
+        self._backend = backend or Win32WindowBackend(catalog=catalog)
+        self._catalog = catalog
+        if hasattr(self._backend, "set_catalog"):
+            self._backend.set_catalog(catalog)
+
+    def _resolve_app(self, app_name: str) -> tuple[str, dict]:
+        try:
+            return resolve_allowlisted_app(app_name)
+        except PermissionError:
+            if self._catalog is not None:
+                res = self._catalog.resolve_query(app_name)
+                if res.get("status") == "resolved":
+                    e = res["entry"]
+                    return e.id, {
+                        "display_name": e.name,
+                        "process_names": list(e.process_names),
+                        "title_hints": list(e.title_hints),
+                    }
+            raise
 
     def list_eligible_windows(self, app_name: str | None = None) -> List[WindowInfo]:
         windows = self._backend.list_windows()
         if app_name:
-            canonical, _ = resolve_allowlisted_app(app_name)
-            windows = [w for w in windows if w.app == canonical]
+            canonical, meta = self._resolve_app(app_name)
+            proc_lowers = {p.lower() for p in meta.get("process_names", []) if p.lower() != "applicationframehost.exe"}
+            title_hints = [h.lower() for h in meta.get("title_hints", [])]
+            matched = []
+            for w in windows:
+                if w.app == canonical:
+                    matched.append(w)
+                    continue
+                if w.process_name.lower() in proc_lowers:
+                    matched.append(w)
+                    continue
+                if w.process_name.lower() == "applicationframehost.exe" and any(
+                    h in w.title.lower() for h in title_hints
+                ):
+                    matched.append(w)
+            return matched
         return windows
 
     def get_window(self, hwnd: int) -> Optional[WindowInfo]:
@@ -327,3 +424,101 @@ class WindowManager:
             # Allow Notepad dirty/tab title prefix changes only if same hwnd, or flag document change when needed
             pass
         return win
+
+    def _pick_single_window(self, app_name: str) -> WindowInfo:
+        canonical, meta = self._resolve_app(app_name)
+        display_name = meta["display_name"] if isinstance(meta, dict) else str(meta)
+        matches = [
+            w for w in self.list_eligible_windows(canonical)
+            if not is_blocked_window(w.title, w.process_name, w.class_name)
+        ]
+        if not matches:
+            raise LookupError(f"No open eligible window found for {display_name}.")
+        if len(matches) > 1:
+            fg = next((w for w in matches if w.foreground), None)
+            if fg:
+                return fg
+            raise ValueError(
+                f"Multiple {display_name} windows are open ({len(matches)}). Please focus the one you want first."
+            )
+        return matches[0]
+
+    def set_app_window_state(self, app_name: str, state: str) -> dict:
+        if state not in {"minimize", "maximize", "restore"}:
+            raise ValueError(f"Unsupported window state: '{state}'.")
+        win = self._pick_single_window(app_name)
+        if is_blocked_window(win.title, win.process_name, win.class_name):
+            raise PermissionError("Cannot modify restricted terminal, credential, or Naina window.")
+        ok = False
+        if hasattr(self._backend, "set_window_state"):
+            ok = bool(self._backend.set_window_state(win.hwnd, state))
+        else:
+            raise RuntimeError("Window state control is unavailable on this backend.")
+        after = self._backend.get_window(win.hwnd)
+        verified = bool(after) and (
+            (state == "minimize" and after.minimized)
+            or (state in {"maximize", "restore"} and not after.minimized)
+        )
+        return {
+            "ok": bool(ok and verified),
+            "action": f"window_{state}",
+            "app": win.app,
+            "display_name": win.display_name,
+            "verified": verified,
+            "minimized": bool(after.minimized) if after else None,
+            "bounds": after.to_public_dict()["bounds"] if after else None,
+        }
+
+    def arrange_split_screen(self, left_app: str, right_app: str) -> dict:
+        left_win = self._pick_single_window(left_app)
+        right_win = self._pick_single_window(right_app)
+        if left_win.hwnd == right_win.hwnd:
+            raise ValueError("Left and right split-screen apps must be different windows.")
+        for w in (left_win, right_win):
+            if is_blocked_window(w.title, w.process_name, w.class_name):
+                raise PermissionError("Cannot arrange restricted or Naina window.")
+        if not hasattr(self._backend, "move_window") or not hasattr(self._backend, "get_work_area"):
+            raise RuntimeError("Split-screen window placement is unavailable on this backend.")
+
+        wa_left, wa_top, wa_right, wa_bottom = self._backend.get_work_area(left_win.hwnd)
+        total_w = max(400, wa_right - wa_left)
+        total_h = max(300, wa_bottom - wa_top)
+        half_w = total_w // 2
+
+        self._backend.move_window(left_win.hwnd, wa_left, wa_top, half_w, total_h)
+        self._backend.move_window(right_win.hwnd, wa_left + half_w, wa_top, total_w - half_w, total_h)
+
+        after_l = self._backend.get_window(left_win.hwnd)
+        after_r = self._backend.get_window(right_win.hwnd)
+        tol = 32
+        left_ok = bool(after_l) and abs(after_l.left - wa_left) <= tol and abs((after_l.right - after_l.left) - half_w) <= tol
+        right_ok = bool(after_r) and abs(after_r.left - (wa_left + half_w)) <= tol and abs((after_r.right - after_r.left) - (total_w - half_w)) <= tol
+        return {
+            "ok": bool(left_ok and right_ok),
+            "action": "arrange_split_screen",
+            "verified": bool(left_ok and right_ok),
+            "left": {
+                "app": left_win.app,
+                "display_name": left_win.display_name,
+                "verified": left_ok,
+                "bounds": after_l.to_public_dict()["bounds"] if after_l else None,
+            },
+            "right": {
+                "app": right_win.app,
+                "display_name": right_win.display_name,
+                "verified": right_ok,
+                "bounds": after_r.to_public_dict()["bounds"] if after_r else None,
+            },
+        }
+
+    def list_unresponsive_apps(self) -> dict:
+        hung = []
+        for w in self.list_eligible_windows():
+            if hasattr(self._backend, "is_hung") and self._backend.is_hung(w.hwnd):
+                hung.append({"app": w.app, "display_name": w.display_name})
+        return {
+            "ok": True,
+            "action": "list_unresponsive_apps",
+            "count": len(hung),
+            "apps": hung,
+        }

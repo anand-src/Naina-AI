@@ -15,20 +15,27 @@ import {
 import { EXPRESSION_PRESETS, type ExpressionState } from '../../src/motion/emotion';
 import { rest } from '../../src/motion/speech';
 
-describe('3D Avatar Rig Mapping & Asset Manifest', () => {
-  it('defaults avatarStyle to 2D Classic and sanitizes stored values', () => {
-    expect(DEFAULT_CHARACTER_SETTINGS.avatarStyle).toBe('2d');
+describe('Phase 4C 3D Avatar Rig Mapping & Asset Manifest', () => {
+  it('permanently defaults avatarStyle to static 2D anime portrait and migrates obsolete values (incl. 3d) safely', () => {
+    expect(DEFAULT_CHARACTER_SETTINGS.avatarStyle).toBe('anime');
     const store = new Map<string, string>();
     const storage = {
       getItem: (k: string) => store.get(k) ?? null,
       setItem: (k: string, v: string) => void store.set(k, v),
     };
 
-    store.set('naina.character.settings.v1', JSON.stringify({ avatarStyle: 'invalid' }));
-    expect(loadCharacterSettings(storage).avatarStyle).toBe('2d');
+    store.set('naina.character.settings.v1', JSON.stringify({ avatarStyle: '2d', intensity: 'expressive' }));
+    const migratedFrom2d = loadCharacterSettings(storage);
+    expect(migratedFrom2d.avatarStyle).toBe('anime');
+    expect(migratedFrom2d.intensity).toBe('expressive');
 
-    saveCharacterSettings({ ...DEFAULT_CHARACTER_SETTINGS, avatarStyle: '3d' }, storage);
-    expect(loadCharacterSettings(storage).avatarStyle).toBe('3d');
+    store.set('naina.character.settings.v1', JSON.stringify({ avatarStyle: '3d', brightness: 1.2 }));
+    const migratedFrom3d = loadCharacterSettings(storage);
+    expect(migratedFrom3d.avatarStyle).toBe('anime');
+    expect(migratedFrom3d.brightness).toBe(1.2);
+
+    saveCharacterSettings({ ...DEFAULT_CHARACTER_SETTINGS, avatarStyle: 'anime' }, storage);
+    expect(loadCharacterSettings(storage).avatarStyle).toBe('anime');
   });
 
   it('maps all 15 expression states to valid bounded morph weights and clips', () => {
@@ -195,7 +202,7 @@ describe('3D Avatar Rig Mapping & Asset Manifest', () => {
     expect(micMutedAssistantSpeaking.morphs.jawOpen).toBeLessThanOrEqual(0.15);
   });
 
-  it.skipIf(!fs.existsSync(path.resolve(__dirname, '../../public/avatars/naina/Naina_4C.glb')))('validates exported GLB and rig manifest geometry, bones, actions, and nonzero morphs', () => {
+  it('validates exported GLB and rig manifest geometry, bones, actions, and nonzero morphs', () => {
     const root = path.resolve(__dirname, '../..');
     const glbPath = path.join(root, 'public', 'avatars', 'naina', 'Naina_4C.glb');
     const manifestPath = path.join(root, 'art', 'naina-3d', 'naina_rig_manifest.json');

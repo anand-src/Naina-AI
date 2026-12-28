@@ -16,13 +16,13 @@ interface Props {
   expression?: ExpressionState;
   gestureSignal?: { id: number; name: Gesture } | null;
   quietModeActive?: boolean;
+  floatingMode?: boolean;
+  paused?: boolean;
   settings?: CharacterSettings;
   level: number;
   readMouth: () => Mouth | undefined;
   glbUrl?: string;
-  classicUrls?: import('./Avatar').Avatar2DUrls;
   onReady?: (info: Avatar3DDebugInfo) => void;
-  onThumbnail?: (dataUrl: string) => void;
   onFirstRender?: () => void;
   on3DFailure?: (reason: string) => void;
   onClassicFailure: () => void;
@@ -33,13 +33,13 @@ export function Avatar3D({
   expression = 'neutral',
   gestureSignal = null,
   quietModeActive = false,
+  floatingMode = false,
+  paused = false,
   settings = DEFAULT_CHARACTER_SETTINGS,
   level,
   readMouth,
   glbUrl = NAINA_3D_GLB_URL,
-  classicUrls,
   onReady,
-  onThumbnail,
   onFirstRender,
   on3DFailure,
   onClassicFailure,
@@ -59,6 +59,8 @@ export function Avatar3D({
     gestureNonce: 0,
     quietModeActive,
     reducedMotion,
+    floatingMode,
+    paused,
     level,
     readMouth: () => readMouth() ?? rest,
     settings,
@@ -67,13 +69,15 @@ export function Avatar3D({
   liveRef.current.expression = expression;
   liveRef.current.quietModeActive = quietModeActive;
   liveRef.current.reducedMotion = reducedMotion;
+  liveRef.current.floatingMode = floatingMode;
+  liveRef.current.paused = paused;
   liveRef.current.level = level;
   liveRef.current.readMouth = () => readMouth() ?? rest;
   liveRef.current.settings = settings;
 
   const gestureTimerRef = useRef<number | null>(null);
-  const callbacksRef = useRef({ onReady, onThumbnail, onFirstRender, on3DFailure });
-  callbacksRef.current = { onReady, onThumbnail, onFirstRender, on3DFailure };
+  const callbacksRef = useRef({ onReady, onFirstRender, on3DFailure });
+  callbacksRef.current = { onReady, onFirstRender, on3DFailure };
 
   useEffect(() => {
     if (!gestureSignal) return;
@@ -120,10 +124,6 @@ export function Avatar3D({
             callbacksRef.current.onReady?.(info);
             callbacksRef.current.onFirstRender?.();
           },
-          onThumbnail: (dataUrl) => {
-            if (!active) return;
-            callbacksRef.current.onThumbnail?.(dataUrl);
-          },
           onFailure: (reason) => {
             if (!active) return;
             setStatus('failed');
@@ -155,7 +155,6 @@ export function Avatar3D({
         expression={expression}
         gestureSignal={gestureSignal}
         settings={settings}
-        urls={classicUrls}
         level={level}
         readMouth={readMouth}
         onFailure={onClassicFailure}
@@ -183,7 +182,7 @@ export function Avatar3D({
           role="status"
         >
           <div className="rounded-full border border-line bg-surface/85 px-3.5 py-1.5 backdrop-blur">
-            Loading 3D preview…
+            Loading Naina…
           </div>
         </div>
       )}

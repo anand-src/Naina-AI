@@ -8,6 +8,8 @@ export interface AudioPlayerCallbacks {
 
 export class AudioPlayer {
   private context: AudioContext | null = null;
+  private outputGain: GainNode | null = null;
+  private muted = false;
   private activeSources = new Set<AudioBufferSourceNode>();
   private cues = new Map<AudioBufferSourceNode, { start: number; track: SpeechTrack }>();
   private nextStartTime = 0;
@@ -23,8 +25,35 @@ export class AudioPlayer {
   private ensureContext(): AudioContext {
     if (!this.context || this.context.state === 'closed') {
       this.context = new AudioContext({ sampleRate: OUTPUT_SAMPLE_RATE });
+      this.outputGain = typeof this.context.createGain === 'function' ? this.context.createGain() : null;
+      if (this.outputGain) {
+        this.outputGain.gain.value = this.muted ? 0 : 1;
+        this.outputGain.connect(this.context.destination);
+      }
     }
     return this.context;
+  }
+
+  setOutputMuted(muted: boolean): void {
+    this.muted = Boolean(muted);
+    if (this.outputGain) {
+      this.outputGain.gain.value = this.muted ? 0 : this.gainLevel;
+    }
+  }
+
+  private gainLevel = 1.0;
+
+  setVolumeGain(gain: number): number {
+    const clamped = Math.max(0.25, Math.min(2.0, Number(gain) || 1.0));
+    this.gainLevel = clamped;
+    if (this.outputGain && !this.muted) {
+      this.outputGain.gain.value = clamped;
+    }
+    return this.gainLevel;
+  }
+
+  getVolumeGain(): number {
+    return this.gainLevel;
   }
 
   async prime(): Promise<void> {
@@ -45,10 +74,22 @@ export class AudioPlayer {
 
     const audioBuffer = ctx.createBuffer(1, samples.length, OUTPUT_SAMPLE_RATE);
     audioBuffer.copyToChannel(samples, 0);
+    this.enqueueBuffer(ctx, audioBuffer, samples);
+  }
 
+  async enqueueWav(wavBuffer: ArrayBuffer, canPlay: () => boolean): Promise<void> {
+    const ctx = this.ensureContext();
+    const decoded = await ctx.decodeAudioData(wavBuffer);
+    if (this.context !== ctx || !canPlay() || !decoded.length) return;
+    if (ctx.state === 'suspended') await ctx.resume();
+    if (this.context !== ctx || !canPlay()) return;
+    this.enqueueBuffer(ctx, decoded, decoded.getChannelData(0));
+  }
+
+  private enqueueBuffer(ctx: AudioContext, audioBuffer: AudioBuffer, samples: Float32Array): void {
     const source = ctx.createBufferSource();
     source.buffer = audioBuffer;
-    source.connect(ctx.destination);
+    source.connect(this.outputGain ?? ctx.destination);
 
     // Schedule strictly in order without gaps or overlaps.
     const leadMargin = 0.015;
@@ -60,7 +101,7 @@ export class AudioPlayer {
     this.currentRms = Math.max(this.currentRms * 0.4, chunkRms);
 
     this.activeSources.add(source);
-    this.cues.set(source, { start: startAt, track: new SpeechTrack(samples, OUTPUT_SAMPLE_RATE) });
+    this.cues.set(source, { start: startAt, track: new SpeechTrack(samples, audioBuffer.sampleRate || OUTPUT_SAMPLE_RATE) });
     if (!this.playing) {
       this.playing = true;
       this.callbacks.onPlaybackStateChange?.(true);

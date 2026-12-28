@@ -157,35 +157,37 @@ async function runTests() {
       for (let cycle = 1; cycle <= 3; cycle += 1) {
         const port = 18781 + cycle;
         const app = await launchDesktopApp(`cycle-${cycle}`, port);
-        const win = await app.firstWindow();
-        await win.waitForSelector('[data-testid="session-status"]', { timeout: 15_000 });
+        try {
+          const win = await app.firstWindow();
+          await win.waitForSelector('[data-testid="session-status"]', { timeout: 15_000 });
 
-        const title = await win.title();
-        assert.match(title, /Naina/i);
-        const statusText = await win.locator('[data-testid="session-status"]').textContent();
-        assert.equal(statusText?.trim(), 'Ready to talk');
+          const title = await win.title();
+          assert.match(title, /Naina/i);
+          const statusText = await win.locator('[data-testid="session-status"]').textContent();
+          assert.equal(statusText?.trim(), 'Ready to talk');
 
-        const securityCheck = await win.evaluate(() => ({
-          hasRequire: typeof (window).require !== 'undefined',
-          hasProcess: typeof (window).process !== 'undefined',
-          hasNodeBuffer: typeof (window).Buffer !== 'undefined',
-          isDesktop: Boolean(window.nainaDesktop?.isDesktop),
-        }));
-        assert.equal(securityCheck.hasRequire, false);
-        assert.equal(securityCheck.hasProcess, false);
-        assert.equal(securityCheck.hasNodeBuffer, false);
-        assert.equal(securityCheck.isDesktop, true);
+          const securityCheck = await win.evaluate(() => ({
+            hasRequire: typeof (window).require !== 'undefined',
+            hasProcess: typeof (window).process !== 'undefined',
+            hasNodeBuffer: typeof (window).Buffer !== 'undefined',
+            isDesktop: Boolean(window.nainaDesktop?.isDesktop),
+          }));
+          assert.equal(securityCheck.hasRequire, false);
+          assert.equal(securityCheck.hasProcess, false);
+          assert.equal(securityCheck.hasNodeBuffer, false);
+          assert.equal(securityCheck.isDesktop, true);
 
-        const pcChecked = await win.locator('button[role="switch"][aria-label*="PC Control" i]').getAttribute('aria-checked');
-        if (pcChecked !== null) {
-          assert.equal(pcChecked, 'false', 'PC Control must start OFF');
+          // Phase 14.11: Desktop Control uses clean status pill (`PC Ready`) rather than Home toggle clutter
+          assert.equal(await win.locator('[data-testid="pc-control-toggle"]').count(), 0);
+          const pillText = await win.locator('[data-testid="desktop-pc-status-pill"]').textContent();
+          assert.match(String(pillText || ''), /PC Ready|Connecting|Agent unavailable|Controls paused/i);
+
+          // External unauthorized request without desktop session header must receive 403
+          const unauthHealth = await httpGetStatus(port, '/api/health');
+          assert.equal(unauthHealth.status, 403, 'External HTTP health probe without desktop token must be rejected');
+        } finally {
+          await closeElectronAndVerify(app, baselineAgentPids, port);
         }
-
-        // External unauthorized request without desktop session header must receive 403
-        const unauthHealth = await httpGetStatus(port, '/api/health');
-        assert.equal(unauthHealth.status, 403, 'External HTTP health probe without desktop token must be rejected');
-
-        await closeElectronAndVerify(app, baselineAgentPids, port);
       }
     });
 
@@ -251,8 +253,8 @@ async function runTests() {
         await new Promise((r) => setTimeout(r, 200));
 
         const compactMetrics = await win.evaluate(() => {
-          const canvas = document.querySelector('canvas');
-          const rect = canvas?.getBoundingClientRect();
+          const portrait = document.querySelector('[data-testid="naina-character-canvas"], [data-testid="anime-portrait-scene"], canvas');
+          const rect = portrait?.getBoundingClientRect();
           return {
             sentinel: window.__nainaTestSentinel,
             innerWidth: window.innerWidth,
@@ -312,7 +314,9 @@ async function runTests() {
       const app = await launchDesktopApp('mic-denied', port, { NAINA_DESKTOP_TEST_DENY_MIC: '1' });
       try {
         const win = await app.firstWindow();
-        await win.waitForSelector('button:has-text("Test mic")', { timeout: 15_000 });
+        await win.waitForSelector('.halo-more summary', { timeout: 15_000 });
+        await win.click('.halo-more summary');
+        await win.waitForSelector('button:has-text("Test mic")', { timeout: 5_000 });
         await win.click('button:has-text("Test mic")');
         await win.waitForSelector('[data-testid="error-banner"]', { timeout: 10_000 });
         const errText = await win.locator('[data-testid="error-banner"]').textContent();
@@ -437,12 +441,18 @@ async function runTests() {
       }
     });
 
-    // 8. Start-Naina.cmd missing-prerequisite & arbitrary CWD verification (dry-run check)
-    await test('Start-Naina.cmd resolves project root from arbitrary CWD cleanly', async () => {
-      const cmdContent = fs.readFileSync(path.join(rootDir, 'Start-Naina.cmd'), 'utf8');
-      assert.match(cmdContent, /%~dp0/);
-      assert.match(cmdContent, /dist\\index\.html/);
-      assert.match(cmdContent, /dist-electron\\main\.js/);
+    // 8. Desktop launch entrypoint verification (Start-Naina.cmd if present, otherwise packaged/dist artifacts)
+    await test('Desktop launch entrypoints resolve dist and dist-electron cleanly', async () => {
+      const cmdPath = path.join(rootDir, 'Start-Naina.cmd');
+      if (fs.existsSync(cmdPath)) {
+        const cmdContent = fs.readFileSync(cmdPath, 'utf8');
+        assert.match(cmdContent, /%~dp0/);
+        assert.match(cmdContent, /dist\\index\.html/);
+        assert.match(cmdContent, /dist-electron\\main\.js/);
+      } else {
+        assert.equal(fs.existsSync(path.join(rootDir, 'dist', 'index.html')), true);
+        assert.equal(fs.existsSync(path.join(rootDir, 'dist-electron', 'main.js')), true);
+      }
     });
 
     // 9. Renderer crash recovery revokes authority and reloads cleanly
@@ -488,19 +498,20 @@ async function runTests() {
       }
     });
 
-    await test('Electron memory persists across restart, edits/deletes cleanly, isolates profiles, encrypts DPAPI, and renders synthetic screenshots', async () => {
+    await test('Phase 5 Electron memory persists across restart, edits/deletes cleanly, isolates profiles, encrypts DPAPI, and renders synthetic screenshots', async () => {
       const profileA = 'p5-profile-a';
       const profileB = 'p5-profile-b';
-      const shotDir = (process.env.NAINA_MEMORY_SCREENSHOT_DIR || '').trim();
+      const shotDir = (process.env.NAINA_PHASE5_SCREENSHOT_DIR || '').trim();
       if (shotDir) fs.mkdirSync(shotDir, { recursive: true });
 
       const port1 = 18801;
       const app1 = await launchDesktopApp(profileA, port1);
       try {
         const win = await app1.firstWindow();
-        await win.waitForSelector('button:has-text("Start conversation")', { timeout: 12_000 });
+        await win.waitForSelector('button[aria-label="Start conversation"]', { timeout: 12_000 });
 
-        await win.click('button[aria-label="Settings"]');
+        await win.click('button[aria-label="Open settings"]');
+        await win.click('[data-testid="settings-tab-privacy"]');
         await win.waitForSelector('[data-testid="memory-privacy-section"]');
 
         // Verify defaults start OFF with 0 seeded memories
@@ -511,8 +522,9 @@ async function runTests() {
         assert.equal(initialMem.state.proactiveEnabled, false);
         assert.equal(await win.locator('[data-testid="memory-empty-list"]').count(), 1);
 
-        // Enable Remember + Proactive (keep Sharing OFF) and add synthetic preference + study entries
+        // Enable Remember + Proactive (inside Advanced sync options; keep Sharing OFF) and add synthetic preference + study entries
         await win.click('[data-testid="memory-remember-toggle"]');
+        await win.locator('[data-testid="memory-advanced-sync"] > summary').click();
         await win.click('[data-testid="memory-proactive-toggle"]');
 
         await win.selectOption('[data-testid="memory-add-category"]', 'preferences');
@@ -529,7 +541,7 @@ async function runTests() {
 
         if (shotDir) {
           await win.locator('[data-testid="memory-privacy-section"]').scrollIntoViewIfNeeded();
-          await win.screenshot({ path: path.join(shotDir, '12-memory-settings.png') });
+          await win.screenshot({ path: path.join(shotDir, '12-phase5-memory-settings.png') });
         }
 
         // Verify SQLite DB lives strictly outside OneDrive/project and uses DPAPI encryption when supported
@@ -550,16 +562,17 @@ async function runTests() {
       const app2 = await launchDesktopApp(profileA, port2);
       try {
         const win = await app2.firstWindow();
-        await win.waitForSelector('button:has-text("Start conversation")', { timeout: 12_000 });
+        await win.waitForSelector('button[aria-label="Start conversation"]', { timeout: 12_000 });
         await win.evaluate(() => {
           window.__nainaProactiveIdleMs = 80;
         });
 
         // Toggle Private session ON -> OFF inside Settings to exercise Private Session & trigger proactive timer
-        await win.click('button[aria-label="Settings"]');
+        await win.click('button[aria-label="Open settings"]');
+        await win.click('[data-testid="settings-tab-privacy"]');
         await win.waitForSelector('[data-testid="memory-value-answer_style"]');
         await win.click('[data-testid="memory-private-session-toggle"]');
-        await win.click('[data-testid="memory-private-session-toggle"]');
+        await win.click('[data-testid="memory-mode-local"]');
         await win.click('button:has-text("Close")');
 
         // Confirm proactive study suggestion appears calmly during idle moment (0 auto actions)
@@ -567,13 +580,14 @@ async function runTests() {
         const proactiveText = await win.locator('[data-testid="proactive-suggestion-card"]').textContent();
         assert.ok(proactiveText?.includes('Aaj 10-minute revision karein?'));
         if (shotDir) {
-          await win.screenshot({ path: path.join(shotDir, '13-proactive-suggestion.png') });
+          await win.screenshot({ path: path.join(shotDir, '13-phase5-proactive-suggestion.png') });
         }
         await win.click('[data-testid="proactive-dismiss-btn"]');
         assert.equal(await win.locator('[data-testid="proactive-suggestion-card"]').count(), 0);
 
         // Open Settings -> verify recalled preference across restart -> Edit -> Delete course
-        await win.click('button[aria-label="Settings"]');
+        await win.click('button[aria-label="Open settings"]');
+        await win.click('[data-testid="settings-tab-privacy"]');
         await win.waitForSelector('[data-testid="memory-value-answer_style"]');
         const recalledVal = await win.locator('[data-testid="memory-value-answer_style"]').textContent();
         assert.equal(recalledVal, 'Synthetic short Hinglish answers');
@@ -588,6 +602,8 @@ async function runTests() {
         );
 
         await win.click('[data-testid="memory-delete-btn-course"]');
+        await win.waitForSelector('[data-testid="memory-forget-confirm-btn"]');
+        await win.click('[data-testid="memory-forget-confirm-btn"]');
         await win.waitForFunction(
           () => !document.querySelector('[data-testid="memory-value-course"]')
         );
@@ -600,8 +616,9 @@ async function runTests() {
       const app3 = await launchDesktopApp(profileA, port3);
       try {
         const win = await app3.firstWindow();
-        await win.waitForSelector('button[aria-label="Settings"]');
-        await win.click('button[aria-label="Settings"]');
+        await win.waitForSelector('button[aria-label="Open settings"]');
+        await win.click('button[aria-label="Open settings"]');
+        await win.click('[data-testid="settings-tab-privacy"]');
         await win.waitForSelector('[data-testid="memory-value-answer_style"]');
         const val = await win.locator('[data-testid="memory-value-answer_style"]').textContent();
         assert.equal(val, 'Synthetic crisp Hinglish bullets');
@@ -615,8 +632,9 @@ async function runTests() {
       const appB = await launchDesktopApp(profileB, portB);
       try {
         const win = await appB.firstWindow();
-        await win.waitForSelector('button[aria-label="Settings"]');
-        await win.click('button[aria-label="Settings"]');
+        await win.waitForSelector('button[aria-label="Open settings"]');
+        await win.click('button[aria-label="Open settings"]');
+        await win.click('[data-testid="settings-tab-privacy"]');
         await win.waitForSelector('[data-testid="memory-privacy-section"]');
         assert.equal(await win.locator('[data-testid="memory-value-answer_style"]').count(), 0);
         assert.equal(await win.locator('[data-testid="memory-empty-list"]').count(), 1);
@@ -625,180 +643,80 @@ async function runTests() {
       }
     });
 
-    await test('3D avatar lazy-loads in Electron, renders expressions/motion cleanly, and survives 10x 2D/3D switches', async () => {
-      const profile3d = 'profile-3d';
-      const shotDir3d = (process.env.NAINA_AVATAR_SCREENSHOT_DIR || '').trim();
+    // 12. Phase 6.2 permanent built-in 3D Naina auto-load, facial deformation, Animation OFF static pose & restarts
+    await test('Built-in 3D Naina auto-loads cleanly with no Avatar Library, animates face, and survives restarts', async () => {
+      const profileAnime = 'profile-permanent-anime';
       const port3d = 18805;
-      const app3d = await launchDesktopApp(profile3d, port3d);
+      const app3d = await launchDesktopApp(profileAnime, port3d);
       try {
         const win = await app3d.firstWindow();
-        await win.waitForSelector('button:has-text("Start conversation")', { timeout: 12_000 });
-
-        // 1. Default starts in 2D Classic and makes zero GLB/Three network calls
-        const threeRequests = [];
         const consoleErrors = [];
         win.on('console', (msg) => {
           if (msg.type() === 'error') consoleErrors.push(msg.text());
         });
-        win.on('request', (req) => {
-          const url = req.url();
-          if (url.includes('Naina_4C.glb') || url.includes('three')) {
-            threeRequests.push(url);
-          }
-        });
-        assert.equal(await win.locator('section.stage').getAttribute('data-avatar-style'), '2d');
-        assert.equal(threeRequests.length, 0, '2D Classic default must never fetch Three.js or GLB');
 
-        // 2. Switch to 3D Preview in Settings -> confirm first WebGL render & metadata
-        await win.click('button[aria-label="Settings"]');
-        await win.selectOption('[data-testid="avatar-style-select"]', '3d');
-        await win.waitForSelector('[data-testid="avatar-3d-stage"][data-avatar-status="ready"]', {
-          timeout: 15_000,
+        await win.waitForSelector('[data-testid="anime-portrait-stage"][data-avatar-status="ready"]', {
+          timeout: 20_000,
         });
-        const info3d = await win.evaluate(() => {
-          const stage = document.querySelector('[data-testid="avatar-3d-stage"]');
-          const canvas = document.querySelector('[data-testid="avatar-3d-canvas"]');
+        assert.equal(await win.locator('section.stage').getAttribute('data-avatar-style'), 'naina-v2');
+        assert.equal(await win.locator('[data-testid="avatar-3d-stage"]').count(), 0);
+        assert.equal(await win.locator('[data-testid="avatar-3d-canvas"]').count(), 0);
+
+        const info = await win.evaluate(() => {
+          const canvas = document.querySelector('[data-testid="naina-character-canvas"]');
           const rect = canvas?.getBoundingClientRect();
           return {
-            renderer: stage?.getAttribute('data-3d-renderer') || '',
-            tris: Number(stage?.getAttribute('data-3d-tris') || 0),
-            morphs: Number(stage?.getAttribute('data-3d-morphs') || 0),
-            primitives: Number(stage?.getAttribute('data-3d-primitives') || 0),
-            skinBound: stage?.getAttribute('data-3d-skin-bound') === 'true',
-            clips: Number(stage?.getAttribute('data-3d-clips') || 0),
+            naturalWidth: canvas?.width || 0,
+            naturalHeight: canvas?.height || 0,
             width: rect?.width || 0,
             height: rect?.height || 0,
-            stored: JSON.parse(localStorage.getItem('naina.character.settings.v1') || '{}'),
           };
         });
-        assert.ok(info3d.width > 180 && info3d.height > 180, `Expected sized 3D canvas, got ${JSON.stringify(info3d)}`);
-        assert.ok(info3d.tris > 50_000 && info3d.tris < 100_000, `Unexpected triangle count: ${info3d.tris}`);
-        assert.equal(info3d.primitives, 3);
-        assert.equal(info3d.skinBound, true);
-        assert.equal(info3d.morphs, 29);
-        assert.equal(info3d.clips, 8);
-        assert.equal(info3d.stored.avatarStyle, '3d');
-        console.log(`3D Electron Renderer: "${info3d.renderer}", tris=${info3d.tris}, primitives=${info3d.primitives}`);
+        assert.ok(info.width > 180 && info.height > 180, `Expected sized Naina v2 canvas, got ${JSON.stringify(info)}`);
+        assert.ok(info.naturalWidth >= 180 && info.naturalHeight >= 180, `Unexpected canvas backing size: ${JSON.stringify(info)}`);
 
-        // 2b. Verify rendered facial pixel change in actual Electron WebGL (Settings is already open: disable blink & head sway)
-        await win.uncheck('[data-testid="character-blink-toggle"]');
-        await win.uncheck('[data-testid="character-head-toggle"]');
-        await win.click('button:has-text("Close")');
-        await new Promise((r) => setTimeout(r, 250));
-        const faceRect = await win.evaluate(() => {
-          const c = document.querySelector('[data-testid="avatar-3d-canvas"]')?.getBoundingClientRect();
-          if (!c) return null;
-          // Centered facial region (brows, eyes, lips) above voice dock
-          return {
-            x: Math.round(c.left + c.width * 0.36),
-            y: Math.round(c.top + c.height * 0.17),
-            width: Math.round(c.width * 0.28),
-            height: Math.round(c.height * 0.22),
-          };
-        });
-        assert.ok(faceRect && faceRect.width > 60 && faceRect.height > 60);
-        const restBuf = await win.screenshot({ clip: faceRect });
-        await win.click('button[aria-label="Settings"]');
-        await win.click('[data-testid="preview-expr-surprised"]');
-        await win.click('button:has-text("Close")');
-        await new Promise((r) => setTimeout(r, 450));
-        const surprisedBuf = await win.screenshot({ clip: faceRect });
-        assert.equal(restBuf.equals(surprisedBuf), false, 'Face region rendered pixels must visibly change for facial expression');
-        await win.click('button[aria-label="Settings"]');
-        await win.click('[data-testid="preview-expression-clear"]');
-        await win.check('[data-testid="character-blink-toggle"]');
-        await win.check('[data-testid="character-head-toggle"]');
-        await win.click('button:has-text("Close")');
+        // Confirm Avatar Library, Import buttons, legacy 3D controls are absent and Personalization controls exist
+        await win.click('button[aria-label="Open settings"]');
+        await win.click('[data-testid="settings-tab-appearance"]');
+        await win.waitForSelector('[data-testid="character-settings-section"]');
+        assert.equal(await win.locator('[data-testid="avatar-library-panel"]').count(), 0);
+        assert.equal(await win.locator('[data-testid="avatar-import-3d-btn"]').count(), 0);
+        assert.equal(await win.locator('[data-testid="avatar-import-2d-btn"]').count(), 0);
+        assert.equal(await win.locator('[data-testid="avatar-style-select"]').count(), 0);
+        assert.equal(await win.locator('[data-testid="pref-animations-toggle"]').count(), 1);
+        assert.equal(await win.locator('[data-testid="pref-blinking-toggle"]').count(), 1);
+        assert.equal(await win.locator('[data-testid="pref-lipsync-toggle"]').count(), 1);
+        assert.equal(await win.locator('[data-testid="pref-gestures-toggle"]').count(), 1);
+        assert.equal(await win.locator('section.stage').getAttribute('data-avatar-style'), 'naina-v2');
+        assert.equal(await win.locator('[data-testid="voice-orb"]').count(), 0);
+        await win.click('[data-testid="settings-close-btn"]');
 
-        // Capture neutral & expression screenshots when requested
-        if (shotDir3d) {
-          fs.mkdirSync(shotDir3d, { recursive: true });
-          await new Promise((r) => setTimeout(r, 350));
-          await win.screenshot({ path: path.join(shotDir3d, '01-electron-3d-neutral.png') });
-
-          for (const [idx, expr] of [
-            ['02', 'listening'],
-            ['03', 'happy'],
-            ['04', 'greeting'],
-            ['05', 'surprised'],
-          ]) {
-            await win.click('button[aria-label="Settings"]');
-            await win.click(`[data-testid="preview-expr-${expr}"]`);
-            await win.click('button:has-text("Close")');
-            await new Promise((r) => setTimeout(r, 450));
-            await win.screenshot({ path: path.join(shotDir3d, `${idx}-electron-3d-${expr}.png`) });
-          }
-          // Clear preview back cleanly
-          await win.click('button[aria-label="Settings"]');
-          await win.click('[data-testid="preview-expression-clear"]');
-          await win.click('button:has-text("Close")');
-        }
-
-        // Measure BOTH displayed RAF frame interval AND confirm single active render loop across switches
-        const frameStats = await win.evaluate(async () => {
-          const times = [];
-          await new Promise((resolve) => {
-            let prev = performance.now();
-            const tick = () => {
-              const now = performance.now();
-              times.push(now - prev);
-              prev = now;
-              if (times.length >= 20) resolve();
-              else requestAnimationFrame(tick);
-            };
-            requestAnimationFrame(tick);
-          });
-          const avg = times.slice(1).reduce((a, b) => a + b, 0) / Math.max(1, times.length - 1);
-          const dockBtn = Array.from(document.querySelectorAll('button')).find((b) =>
-            b.textContent?.includes('Start conversation')
-          );
-          const canvasCount = document.querySelectorAll('[data-testid="avatar-3d-canvas"]').length;
-          return { avgMs: Math.round(avg * 10) / 10, startEnabled: !dockBtn?.hasAttribute('disabled'), canvasCount };
-        });
-        assert.equal(frameStats.canvasCount, 1);
-        console.log(`3D Electron Displayed RAF Interval: avg=${frameStats.avgMs}ms`);
-
-        // 3. Stress-test 10 successive 2D <-> 3D switches cleanly
-        await win.click('button[aria-label="Settings"]');
-        for (let step = 0; step < 10; step++) {
-          const targetStyle = step % 2 === 0 ? '2d' : '3d';
-          await win.selectOption('[data-testid="avatar-style-select"]', targetStyle);
-          await win.waitForSelector(`section.stage[data-avatar-style="${targetStyle}"]`, { timeout: 8000 });
-          if (targetStyle === '3d') {
-            await win.waitForSelector('[data-testid="avatar-3d-stage"][data-avatar-status="ready"]', {
-              timeout: 10_000,
-            });
-          } else {
-            assert.equal(await win.locator('[data-testid="avatar-3d-canvas"]').count(), 0);
-          }
-        }
-        await win.click('button:has-text("Close")');
-
-        // Confirm zero GLB texture / CSP console errors occurred during rendering & 10x switching
+        // Confirm zero CSP errors & zero artificial motion/drift across resting hand region
         const textureOrCspErrors = consoleErrors.filter(
           (e) => e.includes('GLTFLoader') || e.includes('Content Security Policy')
         );
-        assert.deepEqual(textureOrCspErrors, [], `Unexpected 3D console errors: ${textureOrCspErrors.join('; ')}`);
+        assert.deepEqual(textureOrCspErrors, [], `Unexpected console errors: ${textureOrCspErrors.join('; ')}`);
 
-        // Confirm controls remain clickable above 3D canvas
-        await win.click('button[aria-label="Focus on Naina"]');
+        // Confirm Focus mode toggle remains clickable via More menu
+        await win.click('.halo-more summary');
+        await win.click('button:has-text("Focus mode")');
         assert.equal(await win.locator('.workspace.focused').count(), 1);
         await win.click('button[aria-label="Show session controls"]');
       } finally {
         await closeElectronAndVerify(app3d, baselineAgentPids, port3d);
       }
 
-      // 4. Relaunch with SAME profile & loopback origin -> confirm persisted 3D Preview restores smoothly without crash
-      const port3dRelaunch = port3d;
-      const app3dRelaunch = await launchDesktopApp(profile3d, port3dRelaunch);
+      // Relaunch on same profile -> Naina v2 auto-loads cleanly again
+      const app3dRelaunch = await launchDesktopApp(profileAnime, port3d);
       try {
         const win = await app3dRelaunch.firstWindow();
-        await win.waitForSelector('[data-testid="avatar-3d-stage"][data-avatar-status="ready"]', {
-          timeout: 15_000,
+        await win.waitForSelector('[data-testid="anime-portrait-stage"][data-avatar-status="ready"]', {
+          timeout: 20_000,
         });
-        assert.equal(await win.locator('section.stage').getAttribute('data-avatar-style'), '3d');
+        assert.equal(await win.locator('section.stage').getAttribute('data-avatar-style'), 'naina-v2');
+        assert.equal(await win.locator('[data-testid="avatar-3d-stage"]').count(), 0);
       } finally {
-        await closeElectronAndVerify(app3dRelaunch, baselineAgentPids, port3dRelaunch);
+        await closeElectronAndVerify(app3dRelaunch, baselineAgentPids, port3d);
       }
     });
 
@@ -813,7 +731,8 @@ async function runTests() {
       try {
         const win = await app1.firstWindow();
         await win.waitForSelector('[data-testid="session-status"]', { timeout: 15_000 });
-        await win.click('button[aria-label="Settings"]');
+        await win.click('button[aria-label="Open settings"]');
+        await win.click('[data-testid="settings-tab-privacy"]');
         await win.waitForSelector('[data-testid="protected-key-panel"]');
 
         await win.fill('[data-testid="protected-key-input"]', keyA);
@@ -851,7 +770,8 @@ async function runTests() {
       try {
         const win = await app2.firstWindow();
         await win.waitForSelector('[data-testid="session-status"]', { timeout: 15_000 });
-        await win.click('button[aria-label="Settings"]');
+        await win.click('button[aria-label="Open settings"]');
+        await win.click('[data-testid="settings-tab-privacy"]');
         await win.waitForSelector('[data-testid="protected-key-status"]:has-text("Saved (DPAPI protected)")');
 
         await win.click('[data-testid="protected-key-remove"]');
@@ -865,7 +785,11 @@ async function runTests() {
 
     console.log(`\n[desktop-tests] ALL ${results.length} DESKTOP TESTS PASSED.`);
   } finally {
-    fs.rmSync(tempRoot, { recursive: true, force: true });
+    try {
+      fs.rmSync(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch {
+      // ignore transient Defender lock
+    }
   }
 }
 

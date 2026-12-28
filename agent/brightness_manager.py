@@ -85,7 +85,11 @@ class WindowsBrightnessAdapter:
         methods = list(svc.InstancesOf("WmiMonitorBrightnessMethods"))
         if index < 0 or index >= len(methods):
             raise BrightnessUnsupportedError("Internal WMI brightness device is no longer available.")
-        methods[index].WmiSetBrightness(1, int(level))
+        target_obj = methods[index]
+        in_params = target_obj.Methods_("WmiSetBrightness").InParameters.SpawnInstance_()
+        in_params.Timeout = 1
+        in_params.Brightness = max(0, min(100, int(level)))
+        target_obj.ExecMethod_("WmiSetBrightness", in_params)
 
     def _list_ddcci_displays(self) -> List[DisplayBrightnessInfo]:
         if not hasattr(ctypes, "windll"):
@@ -261,9 +265,45 @@ class BrightnessManager:
         self,
         adapter: BrightnessAdapter | None = None,
         min_safe_floor: int = MIN_SAFE_BRIGHTNESS,
+        readback_retries: int = 3,
+        readback_tolerance: int = 5,
     ) -> None:
         self._adapter = adapter or WindowsBrightnessAdapter()
         self._floor = max(1, min(30, int(min_safe_floor)))
+        self._readback_retries = max(1, min(5, int(readback_retries)))
+        self._readback_tolerance = max(1, min(15, int(readback_tolerance)))
+
+    def list_displays(self) -> dict:
+        displays = self._adapter.list_displays()
+        return {
+            "ok": True,
+            "action": "list_displays",
+            "monitor_count": len(displays),
+            "displays": [
+                {
+                    "display_id": d.display_id,
+                    "name": d.name,
+                    "backend": d.backend,
+                    "current": d.current,
+                    "primary": d.primary,
+                    "level_count": len(d.levels),
+                }
+                for d in displays
+            ],
+        }
+
+    def _verify_readback(self, target: int, display_id: str, fallback: DisplayBrightnessInfo) -> tuple[DisplayBrightnessInfo, bool, bool]:
+        """Re-read brightness with bounded retries; detect hardware rounding or ignored writes."""
+        last = fallback
+        for _ in range(self._readback_retries):
+            try:
+                cur = self._adapter.get_brightness(display_id)
+                last = cur
+                if abs(int(cur.current) - int(target)) <= self._readback_tolerance:
+                    return cur, True, int(cur.current) != int(target)
+            except Exception:
+                return last, False, False
+        return last, False, int(last.current) != int(target)
 
     def get_brightness(self, display: Optional[str] = None) -> dict:
         displays = self._adapter.list_displays()
@@ -280,12 +320,20 @@ class BrightnessManager:
     def set_brightness(self, level: int, display: Optional[str] = None) -> dict:
         requested = _validate_int_range(level, "Brightness level", 0, 100)
         bounded = max(self._floor, requested)
-        previous = self._adapter.get_brightness(display).current
-        actual = self._adapter.set_brightness(bounded, display)
+        before_info = self._adapter.get_brightness(display)
+        previous = before_info.current
+        # Bind write + readback strictly to the SAME display_id
+        after_write = self._adapter.set_brightness(bounded, before_info.display_id)
+        actual, verified, hardware_rounded = self._verify_readback(
+            bounded, before_info.display_id, after_write
+        )
         return {
             "ok": True,
             "action": "brightness_set",
+            "verified": verified,
+            "hardware_rounded": hardware_rounded,
             "requested_level": requested,
+            "target_level": bounded,
             "applied_floor": bounded > requested,
             "safe_floor": self._floor,
             "previous_brightness": previous,
@@ -293,6 +341,7 @@ class BrightnessManager:
             "display": actual.display_id,
             "display_name": actual.name,
             "backend": actual.backend,
+            **({} if verified else {"unverified_reason": "display_readback_mismatch"}),
         }
 
     def increase_brightness(self, amount: int = 10, display: Optional[str] = None) -> dict:
@@ -300,15 +349,22 @@ class BrightnessManager:
         current_info = self._adapter.get_brightness(display)
         previous = int(current_info.current)
         target = min(100, previous + step)
-        actual = self._adapter.set_brightness(target, current_info.display_id)
+        after_write = self._adapter.set_brightness(target, current_info.display_id)
+        actual, verified, hardware_rounded = self._verify_readback(
+            target, current_info.display_id, after_write
+        )
         return {
             "ok": True,
             "action": "brightness_increased",
+            "verified": verified,
+            "hardware_rounded": hardware_rounded,
+            "target_level": target,
             "previous_brightness": previous,
             "brightness": actual.current,
             "display": actual.display_id,
             "display_name": actual.name,
             "backend": actual.backend,
+            **({} if verified else {"unverified_reason": "display_readback_mismatch"}),
         }
 
     def decrease_brightness(self, amount: int = 10, display: Optional[str] = None) -> dict:
@@ -316,14 +372,21 @@ class BrightnessManager:
         current_info = self._adapter.get_brightness(display)
         previous = int(current_info.current)
         target = max(self._floor, previous - step)
-        actual = self._adapter.set_brightness(target, current_info.display_id)
+        after_write = self._adapter.set_brightness(target, current_info.display_id)
+        actual, verified, hardware_rounded = self._verify_readback(
+            target, current_info.display_id, after_write
+        )
         return {
             "ok": True,
             "action": "brightness_decreased",
+            "verified": verified,
+            "hardware_rounded": hardware_rounded,
+            "target_level": target,
             "safe_floor": self._floor,
             "previous_brightness": previous,
             "brightness": actual.current,
             "display": actual.display_id,
             "display_name": actual.name,
             "backend": actual.backend,
+            **({} if verified else {"unverified_reason": "display_readback_mismatch"}),
         }

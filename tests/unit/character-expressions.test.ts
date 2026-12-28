@@ -18,7 +18,7 @@ import {
 import { GestureController } from '../../src/motion/gestureController';
 import { articulation, rest } from '../../src/motion/speech';
 
-describe('Character Emotion, Lip Sync, Gestures & Settings', () => {
+describe('Phase 4B Character Emotion, Lip Sync, Gestures & Settings', () => {
   it('defines all 15 expressions cleanly and blends smoothly without jumps', () => {
     const states = Object.keys(EXPRESSION_PRESETS);
     expect(states).toHaveLength(15);

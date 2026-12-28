@@ -33,7 +33,10 @@ function runChecked(command, args, label) {
   return res;
 }
 
-export async function verifyStandaloneAgent(agentExePath, { registerHotkeyCheck = true } = {}) {
+export async function verifyStandaloneAgent(
+  agentExePath,
+  { registerHotkeyCheck = true, expectVosk = true } = {}
+) {
   assert.ok(fs.existsSync(agentExePath), `Missing agent executable: ${agentExePath}`);
 
   // Test from a path containing both spaces and Hindi characters with an empty PATH
@@ -145,6 +148,69 @@ export async function verifyStandaloneAgent(agentExePath, { registerHotkeyCheck 
       `Unexpected check_app_status result: ${JSON.stringify(statusRes.result)}`
     );
 
+    const wakeStatusRes = await sendReq('wake-status-1', { type: 'wake_status' });
+    assert.equal(wakeStatusRes.ok, true, `wake_status failed: ${JSON.stringify(wakeStatusRes)}`);
+    if (expectVosk) {
+      assert.equal(wakeStatusRes.result?.available, true, `wake unavailable: ${JSON.stringify(wakeStatusRes.result)}`);
+      assert.equal(wakeStatusRes.result?.engine, 'vosk');
+      assert.equal(wakeStatusRes.result?.enModelPresent, true);
+      assert.equal(wakeStatusRes.result?.hiModelPresent, true);
+
+      const wakeCfgRes = await sendReq(
+        'wake-cfg-1',
+        {
+          type: 'wake_configure',
+          enabled: true,
+          testMode: true,
+          suspended: false,
+          generation: 1,
+          sensitivity: 'medium',
+          phrases: { heyNaina: true, sunoNaina: true },
+        }
+      );
+      assert.equal(wakeCfgRes.ok, true, `wake_configure failed: ${JSON.stringify(wakeCfgRes)}`);
+      assert.equal(wakeCfgRes.result?.status?.loaded, true);
+
+      const wakeDisableRes = await sendReq('wake-off-1', { type: 'wake_disable', unload: true });
+      assert.equal(wakeDisableRes.ok, true, `wake_disable failed: ${JSON.stringify(wakeDisableRes)}`);
+      const wakeAfterOffRes = await sendReq('wake-status-2', { type: 'wake_status' });
+      assert.equal(wakeAfterOffRes.ok, true);
+      assert.equal(wakeAfterOffRes.result?.enabled, false);
+      assert.equal(wakeAfterOffRes.result?.loaded, false);
+    } else {
+      assert.equal(wakeStatusRes.result?.enModelPresent, false);
+      assert.equal(wakeStatusRes.result?.hiModelPresent, false);
+    }
+
+    const clipRes = await sendReq('p10-clip-1', {
+      type: 'execute',
+      tool: 'p10_clipboard_action',
+      args: { text: '{"ok":true}', action: 'validate_json' },
+    });
+    assert.equal(clipRes.ok, true, `p10_clipboard_action failed: ${JSON.stringify(clipRes)}`);
+    assert.equal(clipRes.result?.valid, true);
+
+    const p11Res = await sendReq('p11-tabs-1', {
+      type: 'execute',
+      tool: 'p11_list_tabs',
+      args: {},
+    });
+    assert.equal(p11Res.ok, true, `p11_list_tabs failed: ${JSON.stringify(p11Res)}`);
+    assert.equal(p11Res.result?.count, 0);
+
+    const p14CapRes = await sendReq('p14-cap-1', {
+      type: 'execute',
+      tool: 'get_browser_capabilities',
+      args: {},
+    });
+    assert.equal(p14CapRes.ok, true, `get_browser_capabilities failed: ${JSON.stringify(p14CapRes)}`);
+    assert.ok(Array.isArray(p14CapRes.result?.browsers));
+
+    const embStatusRes = await sendReq('emb-st-1', { type: 'embedding_status' });
+    assert.equal(embStatusRes.ok, true, `embedding_status failed: ${JSON.stringify(embStatusRes)}`);
+    assert.equal(embStatusRes.result?.runtimeAvailable, true);
+    assert.equal(embStatusRes.result?.activeModelId, null);
+
     const shutdownPromise = new Promise((resolve) => {
       child.once('exit', (code) => resolve(code));
     });
@@ -161,6 +227,13 @@ export async function verifyStandaloneAgent(agentExePath, { registerHotkeyCheck 
       hotkey: ready.hotkey,
       volumeLevel: volRes.result.volume,
       notepadStatus: statusRes.result.status,
+      wake: {
+        available: wakeStatusRes.result.available,
+        engine: wakeStatusRes.result.engine,
+        engineVersion: wakeStatusRes.result.engineVersion,
+        enModelPresent: wakeStatusRes.result.enModelPresent,
+        hiModelPresent: wakeStatusRes.result.hiModelPresent,
+      },
     };
   } finally {
     try {
@@ -184,7 +257,7 @@ export async function verifyStandaloneAgent(agentExePath, { registerHotkeyCheck 
   }
 }
 
-export async function buildStandaloneAgent() {
+export async function buildStandaloneAgent({ includeVosk = true } = {}) {
   assert.ok(fs.existsSync(VENV_PYTHON), `Missing .venv python: ${VENV_PYTHON}`);
   assert.ok(fs.existsSync(PYINSTALLER_EXE), `Missing PyInstaller in .venv: ${PYINSTALLER_EXE}`);
   assert.ok(fs.existsSync(ENTRY_SCRIPT), `Missing entrypoint: ${ENTRY_SCRIPT}`);
@@ -226,6 +299,21 @@ export async function buildStandaloneAgent() {
     'comtypes',
     '--collect-all',
     'psutil',
+    ...(includeVosk ? ['--collect-all', 'vosk'] : ['--exclude-module', 'vosk']),
+    '--collect-all',
+    'PIL',
+    '--collect-all',
+    'requests',
+    '--collect-all',
+    'numpy',
+    '--collect-all',
+    'onnxruntime',
+    '--hidden-import',
+    'pypdf',
+    '--hidden-import',
+    'cffi',
+    '--hidden-import',
+    '_cffi_backend',
     '--collect-submodules',
     'win32com',
     '--hidden-import',
@@ -244,6 +332,8 @@ export async function buildStandaloneAgent() {
     'pywintypes',
     '--hidden-import',
     'pythoncom',
+    '--hidden-import',
+    'agent.browser_native_host',
     ENTRY_SCRIPT,
   ];
 
@@ -255,28 +345,48 @@ export async function buildStandaloneAgent() {
   assert.ok(fs.existsSync(builtDir), `Expected PyInstaller output folder: ${builtDir}`);
   fs.renameSync(builtDir, AGENT_OUT_DIR);
 
+  if (includeVosk) {
+    // Copy extracted Vosk wake-word models (strictly exclude .zip archives)
+    const srcModelsRoot = path.join(ROOT_DIR, 'agent', 'models', 'vosk');
+    const destModelsRoot = path.join(AGENT_OUT_DIR, 'models', 'vosk');
+    const requiredModelDirs = ['vosk-model-small-en-in-0.4', 'vosk-model-small-hi-0.22'];
+    fs.mkdirSync(destModelsRoot, { recursive: true });
+    for (const modelName of requiredModelDirs) {
+      const srcModel = path.join(srcModelsRoot, modelName);
+      const destModel = path.join(destModelsRoot, modelName);
+      assert.ok(
+        fs.existsSync(path.join(srcModel, 'am', 'final.mdl')),
+        `Missing extracted Vosk model: ${srcModel}`
+      );
+      fs.cpSync(srcModel, destModel, { recursive: true });
+    }
+  }
+
   const builtExe = path.join(AGENT_OUT_DIR, 'naina-agent.exe');
   assert.ok(fs.existsSync(builtExe), `Expected executable: ${builtExe}`);
 
-  const verification = await verifyStandaloneAgent(builtExe);
+  const verification = await verifyStandaloneAgent(builtExe, { expectVosk: includeVosk });
   return {
     agentDir: AGENT_OUT_DIR,
     agentExe: builtExe,
+    includeVosk,
     verification,
   };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   const verifyOnly = process.argv.includes('--verify-only');
+  const includeVosk = !process.argv.includes('--no-vosk');
   const existingExe = path.join(AGENT_OUT_DIR, 'naina-agent.exe');
   const runner =
     verifyOnly && fs.existsSync(existingExe)
-      ? verifyStandaloneAgent(existingExe).then((verification) => ({
+      ? verifyStandaloneAgent(existingExe, { expectVosk: includeVosk }).then((verification) => ({
           agentDir: AGENT_OUT_DIR,
           agentExe: existingExe,
+          includeVosk,
           verification,
         }))
-      : buildStandaloneAgent();
+      : buildStandaloneAgent({ includeVosk });
   runner
     .then((result) => {
       console.log(JSON.stringify({ ok: true, ...result }, null, 2));

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { createRelayServer } from '../../server/relay.mjs';
@@ -59,7 +60,7 @@ function makeSpeechAudioBase64(amplitude = 1800) {
   return buf.toString('base64');
 }
 
-describe('Voice Execution Lifecycle, Barge-In, Honest Responses & 22-Scenario Matrix', () => {
+describe('Phase 3B.4 Voice Execution Lifecycle, Barge-In, Honest Responses & 22-Scenario Matrix', () => {
   const relays: Array<ReturnType<typeof createRelayServer>> = [];
 
   afterEach(async () => {
@@ -130,19 +131,19 @@ describe('Voice Execution Lifecycle, Barge-In, Honest Responses & 22-Scenario Ma
       JSON.stringify({ type: 'setup', language: 'hinglish', voice: 'Aoede', captionsEnabled: true })
     );
     await gemini.waitConnected();
-    gemini.emit({ setupComplete: { sessionId: 'voice-s1' } });
+    gemini.emit({ setupComplete: { sessionId: 'phase3b4-s1' } });
     await vi.waitFor(() => expect(msgs.some((m) => m.type === 'setup_complete')).toBe(true));
 
     return { relay, port, ws, msgs, gemini, executed, agentState: state };
   }
 
-  it('reproduces and fixes Anand exact barge-in caption sequence ("PC Control disabled..." interrupted by "Open Notepad.") with zero false misunderstanding', async () => {
+  it('reproduces and fixes Alex exact barge-in caption sequence ("PC Control disabled..." interrupted by "Open Notepad.") with zero false misunderstanding', async () => {
     const { ws, msgs, gemini, executed } = await setupRelaySession();
 
     // Turn 1: Naina was speaking about PC Control being disabled while PC Control was OFF
     gemini.emit({
       serverContent: {
-        outputTranscription: { text: 'Anand, abhi PC Control disabled hai. Aap', finished: false },
+        outputTranscription: { text: 'Alex, abhi PC Control disabled hai. Aap', finished: false },
         modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: makeSpeechAudioBase64(500) } }] },
       },
     });
@@ -154,7 +155,7 @@ describe('Voice Execution Lifecycle, Barge-In, Honest Responses & 22-Scenario Ma
       ).toBe(true)
     );
 
-    // Anand enables PC Control ON during session and barges in saying "Open Notepad." (finished omitted by ASR!)
+    // Alex enables PC Control ON during session and barges in saying "Open Notepad." (finished omitted by ASR!)
     ws.send(JSON.stringify({ type: 'pc_control_state', enabled: true }));
     await vi.waitFor(() =>
       expect(msgs.some((m) => m.type === 'pc_control_state' && m.enabled === true)).toBe(true)
@@ -186,7 +187,7 @@ describe('Voice Execution Lifecycle, Barge-In, Honest Responses & 22-Scenario Ma
     expect(gemini.toolResponses[0].functionResponses[0].response.output).toMatchObject({
       ok: true,
       direct_launch: true,
-      instruction: 'Notepad khul gaya, Anand.',
+      instruction: 'Notepad khul gaya, Alex.',
     });
     expect(msgs.some((m) => m.type === 'tool_approval_request')).toBe(false);
     expect(JSON.stringify(gemini.toolResponses)).not.toContain('samajh nahi aaya');
@@ -195,7 +196,7 @@ describe('Voice Execution Lifecycle, Barge-In, Honest Responses & 22-Scenario Ma
     gemini.emit({ serverContent: { turnComplete: true } });
     gemini.emit({
       serverContent: {
-        outputTranscription: { text: 'Notepad khul gaya, Anand.', finished: false },
+        outputTranscription: { text: 'Notepad khul gaya, Alex.', finished: false },
       },
     });
     gemini.emit({ serverContent: { interrupted: true } });
@@ -300,7 +301,7 @@ describe('Voice Execution Lifecycle, Barge-In, Honest Responses & 22-Scenario Ma
     expect(executed[1]).toEqual({ tool: 'open_app', args: { app_name: 'Paint' } });
     gemini.emit({ serverContent: { turnComplete: true } });
 
-    // 16. Gemini hallucinated wrong app ("Chrome") when Anand clearly finalized "Open Notepad." -> rejects Chrome honestly, local router opens Notepad once!
+    // 16. Gemini hallucinated wrong app ("Chrome") when Alex clearly finalized "Open Notepad." -> rejects Chrome honestly, local router opens Notepad once!
     gemini.emit({
       serverContent: { inputTranscription: { text: 'Open Notepad.', finished: true } },
     });
@@ -373,7 +374,7 @@ describe('Voice Execution Lifecycle, Barge-In, Honest Responses & 22-Scenario Ma
     });
     await vi.waitFor(() => expect(gemini.toolResponses).toHaveLength(1));
     expect(gemini.toolResponses[0].functionResponses[0].response.output.instruction).toContain(
-      'Anand, PC Control abhi off hai.'
+      'Alex, PC Control abhi off hai.'
     );
 
     ws.send(JSON.stringify({ type: 'pc_control_state', enabled: true }));
@@ -389,7 +390,7 @@ describe('Voice Execution Lifecycle, Barge-In, Honest Responses & 22-Scenario Ma
     });
     await vi.waitFor(() => expect(gemini.toolResponses).toHaveLength(2));
     expect(gemini.toolResponses[1].functionResponses[0].response.output.instruction).toContain(
-      'Anand, Windows agent connect nahi hai.'
+      'Alex, Windows agent connect nahi hai.'
     );
     agentState.online = true;
 
@@ -404,7 +405,7 @@ describe('Voice Execution Lifecycle, Barge-In, Honest Responses & 22-Scenario Ma
     });
     await vi.waitFor(() => expect(gemini.toolResponses).toHaveLength(3));
     expect(gemini.toolResponses[2].functionResponses[0].response.output.instruction).toContain(
-      'Anand, ye application meri approved list mein nahi hai.'
+      'Alex, ye application meri approved list mein nahi hai.'
     );
 
     // Ambiguous multiple apps -> names exact choices
@@ -416,7 +417,7 @@ describe('Voice Execution Lifecycle, Barge-In, Honest Responses & 22-Scenario Ma
     });
     await vi.waitFor(() => expect(gemini.toolResponses).toHaveLength(4));
     expect(gemini.toolResponses[3].functionResponses[0].response.output.instruction).toContain(
-      'Anand, aap Chrome kholna chahte hain ya Edge?'
+      'Alex, aap Chrome kholna chahte hain ya Edge?'
     );
 
     // Unfinalized incomplete speech with explicit finished=false -> voice verification incomplete (NOT app-name error)
@@ -431,7 +432,7 @@ describe('Voice Execution Lifecycle, Barge-In, Honest Responses & 22-Scenario Ma
     }, 30);
     await vi.waitFor(() => expect(gemini.toolResponses).toHaveLength(5));
     expect(gemini.toolResponses[4].functionResponses[0].response.output.instruction).toContain(
-      'voice verification complete nahi hui'
+       'Command poori sunai nahi di'
     );
 
     // App not installed -> exact honest message
@@ -447,7 +448,7 @@ describe('Voice Execution Lifecycle, Barge-In, Honest Responses & 22-Scenario Ma
     });
     await vi.waitFor(() => expect(gemini.toolResponses).toHaveLength(6));
     expect(gemini.toolResponses[5].functionResponses[0].response.output.instruction).toContain(
-      'Anand, ye application installed nahi mili.'
+      'Alex, ye application installed nahi mili.'
     );
     gemini.emit({ serverContent: { turnComplete: true } });
 
@@ -481,7 +482,7 @@ describe('Voice Execution Lifecycle, Barge-In, Honest Responses & 22-Scenario Ma
     });
     await vi.waitFor(() => expect(gemini.toolResponses).toHaveLength(8));
     expect(gemini.toolResponses[7].functionResponses[0].response.output.instruction).toContain(
-      'Anand, Notepad ki request mili hai, lekin execution verify nahi ho paaya.'
+      'Alex, Notepad ki request mili hai, lekin execution verify nahi ho paaya.'
     );
 
     // Verify all 16 redacted diagnostics fields present on Activity tool_status without secrets

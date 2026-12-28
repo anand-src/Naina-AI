@@ -1,4 +1,4 @@
-"""Coordinated Windows UI Automation actions with target validation."""
+"""Coordinated Phase 3B Windows UI Automation actions with target validation."""
 
 from __future__ import annotations
 

@@ -1,0 +1,311 @@
+/* Home uses the entire viewport. Secondary tools live in a dismissible drawer. */
+.workspace.twilight.night {
+ --pad:5.7vw; --lav:#beb6d5; --side:clamp(350px,29vw,480px);
+ display:block; padding:0; position:relative; background:
+ radial-gradient(ellipse 35% 62% at 82% 65%,#39205e 0%,#1b102e 48%,transparent 89%),
+ radial-gradient(ellipse 42% 90% at 72% 53%,#101023,transparent 88%),#06060b;
+ font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+}
+.night .night-home {position:absolute; inset:0;pointer-events:none;z-index:3}
+.night-home :is(nav,button,input,form,footer) {pointer-events:auto;-webkit-app-region:no-drag}
+.night-home button {display:flex;align-items:center;justify-content:center}
+.night-home button:enabled:hover {color:white;filter:brightness(1.22)}
+.night-home .night-brand {position:absolute;left:2vw;top:2.5vh;display:flex;gap:1vw;text-align:left;font-size:clamp(23px,2.13vw,45px);font-weight:350;line-height:1.04;letter-spacing:-.04em}
+.night-brand svg {width:1.45em;height:1.45em;color:#e8e4ff;filter:drop-shadow(0 0 9px #a27dff99)}
+.night-brand small {display:block;margin-top:.55em;font-size:.385em;color:#b09ddd;font-weight:500;letter-spacing:.28em}
+.night-info {position:absolute;right:2vw;top:2vh;display:flex;align-items:center;gap:1.3vw;color:#b9b2cf;font-size:clamp(12px,1.13vw,22px)}
+.night-info time {display:flex;gap:.74em;align-items:center;padding-right:1.45em;border-right:1px solid #ccc5ff2a}
+.night-info>button {border:1px solid #c7b9ff33;background:linear-gradient(125deg,#201933,#111021);border-radius:50%;height:2.45em;width:2.45em;color:#d1c6ff;box-shadow:0 0 15px #9874ff17}
+.night-info form {position:absolute;top:110%;right:0;display:flex;background:#191725;border:1px solid #ffffff25;padding:10px;gap:8px;border-radius:18px}
+.night-info input {width:150px;padding:6px;background:#100f19;border-radius:10px}
+.night-copy {position:absolute;left:var(--pad);top:19.5vh;max-width:46vw}
+.night-copy h1 {font-size:min(6.6vw,10.45vh);font-weight:340;line-height:1.13;letter-spacing:-.053em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#faf9ff;margin:0}
+.night-copy h1 span {background:linear-gradient(110deg,#fff 43%,#f1effe 66%,#b398ff);background-clip:text;color:transparent}
+.night-copy p {color:var(--lav);font-size:clamp(15px,min(1.49vw,2.48vh),32px);line-height:1.5;letter-spacing:-.018em;margin:1.55vh 0 4.75vh}
+.night-copy nav {display:flex;flex-direction:column;margin-left:-.8vw;width:clamp(220px,19.85vw,440px);gap:.1vh}
+.night-copy nav button {height:clamp(34px,5.88vh,88px);padding:0 1.03em;justify-content:flex-start;gap:.95em;position:relative;color:#c2bed3;border:1px solid transparent;border-radius:.86em;font-size:clamp(15px,min(1.32vw,2.15vh),29px);font-weight:400;letter-spacing:-.014em}
+.night-copy nav svg {height:1.19em;width:1.19em;stroke-width:1.42}
+.night-copy nav button:hover {background:#a88fff12}
+.night-copy nav [aria-current] {background:linear-gradient(110deg,#21163f,#191132);color:#fff;border-color:#a48aff38;box-shadow:0 0 27px #7657ff10,inset 0 1px 6px #be95ff10}
+.night-copy nav [aria-current] svg {fill:#ebe7ff;color:#ebe7ff;filter:drop-shadow(0 0 5px #896bff99)}
+.night-copy nav [aria-current]::before {content:'';width:.45em;height:.45em;border-radius:50%;background:#9673ff;box-shadow:0 0 10px #885aff;position:absolute;left:-1.04em}
+.night-ask {position:absolute;left:4.05vw;bottom:4.1vh;width:50.4vw;font-size:clamp(14px,1.34vw,27px)}
+.night-ask form {display:flex;gap:.7em;align-items:center}
+.night-ask form>div {height:clamp(52px,8.15vh,110px);flex:1;min-width:0;display:flex;align-items:center;gap:.55em;padding:0 1.04em 0 1.32em;background:linear-gradient(110deg,#11101cf0,#0d0c15ea);border:1px solid #ffffff30;border-radius:99px;box-shadow:inset 0 1px 1px #ffffff09,0 7px 25px #0004}
+.night-ask form>div:focus-within {border-color:#a895fb99;box-shadow:0 0 20px #a285ff17}
+.night-ask form svg {width:1.31em;height:1.31em;stroke-width:1.55}
+.night-ask form>div>svg {fill:#faf8ff}
+.night-ask input {width:0;min-width:0;flex:1;color:white;padding:0 .2em;outline:none;background:transparent;letter-spacing:-.02em}
+.night-ask input::placeholder {color:#9a96ac}
+.night-ask form>div button {min-width:1.7em;min-height:36px;color:#c6b9f6}
+.night-ask form>div button:first-of-type {font-size:1.15em;font-weight:300;color:#c6bbdb}
+.night-ask form>div button:last-child {padding-left:.8em;border-left:1px solid #aaa3cc35}
+.night-ask button:disabled {opacity:.45}
+.night-talk {border-radius:50%;width:clamp(48px,6.82vh,98px);aspect-ratio:1;background:linear-gradient(156deg,#ae88ff,#7548f3 54%,#4828bd);box-shadow:inset 0 1px 3px #ffffff90,0 0 30px #8c4fff33;color:white}
+.night-ask footer {display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:6px;background:none;border:0;margin:1.25vh 0 0 1.55em;width:83%;padding:0;color:#9994ac;font-size:clamp(11px,.95vw,22px)}
+.night-ask footer button {gap:.6em}
+.night-ask kbd {border:1px solid #ffffff20;padding:.1em .4em;border-radius:6px;font-family:inherit}
+.twilight.night .desktop-titlebar {position:absolute;inset:0 0 auto;z-index:4;background:none;border:0;height:clamp(35px,5.8vh,64px);padding:0;pointer-events:none}
+.twilight.night .desktop-titlebar-drag {margin-left:24vw;margin-right:26vw;-webkit-app-region:drag;pointer-events:auto}
+.twilight.night .desktop-titlebar-drag>* {display:none}
+.twilight.night .desktop-titlebar-actions,.twilight.night .web-only button {position:absolute;right:1.65vw;top:7.65vh;display:flex;align-items:center;gap:2px;pointer-events:auto;opacity:.7}
+.twilight.night .desktop-titlebar-actions:hover,.twilight.night .desktop-titlebar-actions:focus-within {opacity:1}
+.twilight.night .desktop-titlebar-actions button {width:32px;height:30px;padding:0;border-radius:12px}
+.twilight.night .win-btn-float span {display:none}
+.twilight.night .win-btn-float {min-width:0;overflow:hidden}
+.twilight.night .stage {position:absolute;right:2.4vw;top:0;width:51.5vw;height:100%;background:none;display:flex;justify-content:flex-end;overflow:visible}
+.twilight.night .stage::after,.night .naina-v2-bg,.night .naina-v2-bg-scrim {display:none}
+.twilight.night .stage .naina-v2-stage {background:none;mask-image:linear-gradient(180deg,black 70%,#000e 86%,#0003 99.9%,transparent)}
+.twilight.night .stage .naina-v2-canvas {filter:brightness(.95) saturate(.94)}
+.night .stage .tn-presence {display:none}
+.night.night-idle .voice-dock {display:none}
+.twilight.night .stage .voice-dock {z-index:3;padding-bottom:4vh}
+.twilight.night .stage .voice-dock .tn-status-heading {font-size:clamp(15px,2.4vh,25px)}
+.twilight.night .stage .voice-dock .privacy {color:#ded9ee}
+.twilight.night .stage .voice-dock .call-buttons {margin-top:1vh}
+.twilight.night .safety {position:absolute;right:auto;left:var(--pad);top:11.5vh;transform:none;max-width:48vw}
+.workspace.twilight.night .panel {display:none;position:absolute;top:13vh;bottom:2vh;right:1.3vw;margin:0;width:min(455px,94vw);height:auto;z-index:8;background:#121120fa;border-color:#9386b344;box-shadow:0 15px 70px #000a}
+.workspace.twilight.night.night-drawer .panel {display:flex}
+.night .tn-dismiss {display:flex;align-items:center;justify-content:center;min-width:28px}
+.workspace.night .panel .tn-tabs {gap:5px;padding:0 12px}
+.twilight.night-drawer .stage {right:min(460px,33vw);width:37vw}
+.twilight.night-drawer .night-ask {width:42vw}
+.twilight.night-drawer .night-copy {max-width:35vw}
+@media(max-width:1250px){.workspace.twilight.night .panel{width:min(360px,94vw)}.twilight.night-drawer .stage{right:365px;width:31vw}.night-ask footer button{display:none}}
+@media(max-width:940px){.twilight.night-drawer .stage{right:2vw;width:52vw}.night-drawer .night-ask{width:46vw}.night-ask footer{display:none}.night-copy{top:18vh}.night-copy p{font-size:14px}.night-ask form>div{padding:0 10px;gap:3px}}
+@media(max-width:680px){
+ .night-copy{top:15vh;max-width:85vw}.night-copy h1{font-size:min(10vw,7vh)}.night-copy p{font-size:13px;margin-bottom:3vh}
+ .night-copy nav{width:42vw}.night-copy nav button{font-size:clamp(12px,2.8vw,15px);padding:0 .4em;gap:.4em;height:5.3vh}
+ .night-ask,.twilight.night-drawer .night-ask{width:92vw;bottom:3vh}.night-ask form>div{height:50px}
+ .night-info time{display:none}.twilight.night .stage{width:62vw;right:-6vw;top:14vh;height:72vh}
+ .twilight.night .stage .voice-dock{position:fixed;left:0;bottom:10vh;width:100vw;max-width:100vw;padding:0}
+ .twilight.night .stage .voice-dock :is(.privacy,.ribbon-waveform,.tn-status-heading){display:none}
+ .workspace.twilight.night .panel{right:3vw;bottom:2vh;top:14vh}.night .night-info{z-index:4}
+}
+@media(max-height:610px){.night-copy{top:14vh}.night-copy p{margin:1vh 0 2vh;font-size:13px}.night-copy nav button{height:5.7vh;min-height:26px;font-size:13px}.night-ask footer{display:none}.night-ask form>div{height:44px}.night-ask{bottom:2.4vh}.night-ask .night-talk{width:43px}}
+
+/* Keep editable controls away from the native title bar and active call buttons. */
+.night-info form {position:fixed;top:max(92px,14vh);right:2vw;z-index:10;box-shadow:0 8px 24px #0009}
+.night-info form button {min-width:54px;background:#6545ba;border-radius:10px}
+.night-feedback {position:absolute;bottom:105%;left:4%;background:#251933;color:#ffdcec;border-radius:12px;padding:8px 12px;font-size:14px}
+.night-home button:focus-visible {outline:2px solid #c9bcff;outline-offset:2px}
+.night.night-drawer .night-info form {right:min(480px,46vw)}
+.night.night-drawer.night-live .night-ask {display:none}
+.twilight.night.night-drawer.night-live .stage .voice-dock {position:fixed;left:1vw;right:auto;bottom:1vh;width:calc(96vw - 455px);max-width:none;transform:none;padding:0;align-items:center}
+.twilight.night.night-drawer .voice-dock :is(.privacy,.ribbon-waveform,.tn-status-heading){display:none}
+.twilight.night.night-drawer .voice-dock .call-buttons {max-width:100%;flex-wrap:wrap;justify-content:center}
+@media(max-width:1250px){
+ .twilight.night.night-drawer.night-live .stage .voice-dock {width:calc(96vw - 360px)}
+}
+@media(max-width:940px){
+ .twilight.night.night-live .stage .voice-dock {position:fixed;left:0;bottom:calc(4vh + 62px);width:100vw;max-width:none;padding:0}
+ .twilight.night.night-live .stage .voice-dock :is(.privacy,.ribbon-waveform,.tn-status-heading){display:none}
+ .twilight.night.night-live .safety {top:10vh}
+ .twilight.night.night-live .night-copy {top:18vh}
+}
+@media(max-width:800px){
+ .workspace.twilight.night.night-drawer .panel {top:max(100px,16vh);right:3vw;width:94vw}
+ .workspace.twilight.night.night-drawer.night-live .panel {bottom:78px}
+ .night.night-drawer :is(.night-copy,.night-ask,.night-info) {display:none}
+ .twilight.night.night-drawer.night-live .stage .voice-dock {width:98vw}
+ .twilight.night.night-drawer .safety {top:60px;left:2vw}
+ .twilight.night.night-drawer .stage .naina-v2-stage {opacity:.17}
+ .twilight.night .desktop-titlebar-actions {top:max(46px,7.65vh)}
+}
+@media(max-height:720px),(max-width:800px){
+ .night-live .night-brand small {display:none}
+}
+@media(max-width:560px){
+ .twilight.night .desktop-titlebar-actions button {width:28px}
+ .twilight.night.night-live .safety {top:48px;left:2vw}
+ .twilight.night.night-live .night-copy {top:max(86px,15vh)}
+ .twilight.night.night-live .night-copy p {margin:1vh 0 2vh}
+}
+/* Reference layout. Keep the toolbar independent of the portrait camera. */
+.workspace.night {--pad:4.3vw;--disc:clamp(48px,min(4.6vw,8vh),94px);background:radial-gradient(ellipse 36% 55% at 57% 52%,#4b2372,#1b1239 49%,transparent 95%),#06060b}
+.night .night-copy {top:18.5vh;max-width:34vw}
+.night-copy h1 {font-size:min(4.2vw,7.5vh)}
+.night-copy h1 button {display:inline;max-width:75%;overflow:hidden;white-space:nowrap;vertical-align:bottom;text-overflow:ellipsis;letter-spacing:inherit}
+.night-copy p {font-size:clamp(14px,1.23vw,28px);margin:1.4vh 0 6.2vh}
+.night-copy nav {align-items:flex-start;gap:1.3vh;margin-left:-.5vw}
+.night-copy nav button {height:5.1vh;min-height:31px;border-radius:1em;font-size:clamp(14px,1.12vw,24px)}
+.night-copy nav [aria-current] {background:linear-gradient(110deg,#4e399c,#a487ff);color:white;border-color:#c6aeff;box-shadow:0 3px 20px #8550ff44}
+.night-copy nav [aria-current]::before,.night .night-ask footer button,.night .tn-greet-plate,.night .stage .tn-status-heading,.night .win-btn-float {display:none}
+.night .night-brand {top:2.6vh;left:1.4vw;font-size:clamp(20px,1.75vw,38px)}
+.night .night-info {right:calc(5 * var(--top-size) + 6vw);top:2vh;height:var(--top-size);font-size:clamp(12px,.95vw,20px)}
+.night-info time{border:none;padding:0}
+.night .night-info form{left:4vw;right:auto;top:27vh;z-index:15;width:max-content}
+.night .night-copy:has(h1 button:focus) h1 span{color:white}
+.night {--top-size:clamp(29px,2.18vw,46px)}
+.twilight.night .desktop-titlebar-actions {top:2vh;right:1.1vw;gap:.7vw;opacity:1}
+.twilight.night .desktop-titlebar-actions button.win-btn {background:linear-gradient(140deg,#fff,#e2deec);color:#12101c;border-radius:50%;width:var(--top-size);height:var(--top-size);display:grid;place-items:center}
+.twilight.night .desktop-titlebar-actions button:hover {background:#c8b3ff}
+.twilight.night .desktop-titlebar-actions button.win-btn-close:hover {background:#fb8597}
+.night .desktop-titlebar-actions svg {width:55%;height:55%}
+.night:not(.night-drawer) .night-ask {left:3vw;width:26.5vw;bottom:6vh;font-size:clamp(14px,1.05vw,24px)}
+.night .night-ask form>div {height:clamp(48px,8vh,96px);padding:0 .65em 0 1.25em}
+.night .night-ask form>div button:last-child {background:#f7f5ff;color:#221b31;min-width:35px;width:2.4em;min-height:35px;aspect-ratio:1;border-radius:50%;padding:0}
+.night .night-ask footer {width:98%;margin-left:1em}
+.twilight.night:not(.night-drawer) .stage {right:18vw;width:56vw}
+.workspace.twilight.night .stage .voice-dock {display:flex;flex-direction:column;justify-content:flex-end;gap:10px;position:fixed;transform:none;bottom:3.1vh;left:36vw;right:auto;width:36vw;max-width:none;align-items:center;padding:0;overflow:visible;pointer-events:none}
+.night .stage .voice-dock :is(button,details,summary,.alert,.halo-caption,.stage-caption){pointer-events:auto;-webkit-app-region:no-drag}
+.night .voice-dock .privacy{position:absolute;top:100%;font-size:10px;white-space:nowrap}
+.night.night-idle .voice-dock .privacy {display:none}
+.night .stage .voice-dock .ribbon-waveform{max-width:18vw;height:2.6vh}
+.halo-controls {width:100%;display:grid;justify-items:center;gap:2vh;color:#ebe7f8}
+.halo-caption {background:#151423ef;border-radius:19px;padding:.42em 1em;font-size:clamp(13px,1vw,22px);max-width:100%;overflow-wrap:anywhere;line-height:1.38;max-height:6.4em;overflow:auto;box-shadow:0 3px 12px #0004}
+.halo-caption:before{content:'';display:inline-block;width:.6em;height:.6em;border-radius:50%;background:#65ddba;margin-right:.5em}
+.halo-caption[data-muted=true]:before {background:#de546b}
+.halo-caption b{color:#cdb6ff;margin-right:.4em}
+.halo-actions {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:end;width:100%}
+.halo-actions>button,.halo-actions summary {display:flex;flex-direction:column;align-items:center;gap:1vh;font-size:clamp(11px,.9vw,20px);white-space:nowrap;cursor:pointer;color:#f6f3ff;text-shadow:0 1px 5px #000}
+.halo-actions i {display:grid;place-items:center;width:var(--disc);height:var(--disc);border-radius:50%;background:linear-gradient(145deg,#fff,#e5dfe9);color:#15121c;box-shadow:inset 0 1px 4px white,0 4px 16px #0004;font-style:normal;font-size:calc(var(--disc)*.43);line-height:.45;font-weight:700;text-shadow:none}
+.halo-actions i svg{width:46%;height:46%;stroke-width:2.1}
+.halo-actions>button:nth-child(-n+3) i{color:#7352c9}
+.halo-actions .halo-mic i {outline:5px solid #9874fd87;box-shadow:0 0 26px #8453ffab;background:#f2edff}
+.halo-actions [aria-pressed=true] i{background:#c9b8fc;color:#392679}
+.halo-actions :is(button,summary):hover i{background:#ded3ff}
+.halo-more {position:relative}
+.halo-more>div {position:absolute;right:0;bottom:110%;background:#1c192cfb;border:1px solid #504565;border-radius:18px;padding:8px;display:flex;flex-wrap:wrap;width:208px;max-height:50vh;overflow:auto;box-shadow:0 10px 30px #0007}
+.halo-more>div>button {padding:9px 12px;color:white;font-size:14px;border-radius:10px}
+.halo-more>div>button:not(.icon-button) {width:100%;text-align:left}
+.halo-more>div>button:hover{background:#473862}
+.workspace.twilight.night.night-drawer .stage .voice-dock {left:1vw;translate:none;width:calc(96vw - 455px);bottom:2vh}
+.night-drawer .night-ask{display:none}
+.night-drawer .halo-controls {max-width:520px;gap:5px;--disc:41px}
+.night-drawer .halo-caption {max-height:3.5em}
+.night-drawer .night-copy nav{gap:.5vh}
+@media(max-width:1250px){.workspace.twilight.night.night-drawer .stage .voice-dock{width:calc(96vw - 360px)}}
+@media(max-width:1100px){
+ .night:not(.night-drawer) .night-ask{width:32vw;left:2vw}
+ .workspace.twilight.night:not(.night-drawer) .stage .voice-dock {width:46vw;left:60%}
+ .night-copy p{margin-bottom:3vh}
+}
+@media(max-width:800px){
+ .workspace.twilight.night .stage .voice-dock,.workspace.twilight.night:not(.night-drawer) .stage .voice-dock {left:2vw;width:96vw;translate:none;bottom:2vh}
+ .night .halo-controls{max-width:455px;gap:8px;--disc:40px}
+ .workspace.twilight.night.night-drawer .panel {bottom:136px;top:92px}
+ .night .night-copy,.twilight.night.night-live .night-copy {max-width:44vw;top:16vh}
+ .night .night-copy h1{font-size:min(6vw,6vh)}
+ .night .night-copy p{font-size:13px;margin:1vh 0 2vh}
+ .night-copy nav{gap:.6vh}
+ .night .night-copy nav button{min-height:26px;height:4.7vh;font-size:13px}
+ .twilight.night:not(.night-drawer) .stage {right:0;width:58vw;top:9vh;height:68vh}
+ .night:not(.night-drawer) .night-ask{width:42vw;bottom:23vh}
+ .night .night-ask form>div{height:42px;padding:0 4px 0 8px}
+ .night .night-ask form>div>svg,.night .night-ask footer,.night .voice-dock .privacy {display:none}
+ .night .halo-caption {max-height:3.6em}
+ .night .night-info{display:block}
+ .night .night-copy nav {margin-left:0}
+ .night .night-info form{top:24vh}
+}
+@media(max-height:670px){.night-copy p{margin-bottom:1.5vh}.night-copy nav{gap:.2vh}.night .night-ask footer{display:none}.night .halo-caption{max-height:3.5em}}
+.twilight.night .desktop-titlebar-actions button.win-btn-float{display:none}
+.night .night-info {right:calc(9 * var(--top-size) + 4.2vw)}
+.night .desktop-titlebar-actions button.win-btn svg{width:1.15em;height:1.15em}
+.night .night-info:has(form){z-index:9}
+.night.night-drawer .night-info:has(form){display:block}
+.night .night-info form{position:fixed;top:max(95px,30vh);left:4vw}
+.night .voice-dock .privacy{pointer-events:none}
+.night .night-info form{top:max(55px,8vh);right:2vw;left:auto}
+.night .night-info:has(form){display:block}
+.night .night-info form input{min-width:0}
+.night .halo-more:not([open])>div {display:none}
+.night .halo-caption {white-space:normal;word-break:normal}
+@media(max-width:800px){
+ .workspace.twilight.night.night-drawer .stage .voice-dock{left:2vw;width:96vw;bottom:2vh}
+ .night .night-info form{width:48vw}
+ .night .night-info form input{flex:1}
+ .night .night-ask form>div button:last-child{height:34px;width:34px}
+ .night .night-brand small{display:none}
+}
+@media(max-height:680px) and (max-width:800px){.night .night-copy p{margin:.6vh 0 1vh}.night .night-copy nav button{height:4.5vh}}
+@media(min-width:801px) and (max-width:1100px){
+ .workspace.twilight.night:not(.night-drawer) .stage .voice-dock {left:37vw!important;translate:none!important;width:46vw}
+}
+/* Keep call actions reachable while the transcript grows. */
+.halo-transcript {display:flex;align-items:center;justify-content:center;gap:8px;max-width:100%;min-width:0;width:100%;pointer-events:none}
+.halo-transcript .halo-caption {min-width:0;max-height:4.95em;scrollbar-width:thin;line-height:1.35;text-align:left;overscroll-behavior:contain}
+.halo-caption[data-idle=true]:before {background:#ae99ff}
+.halo-end {height:34px;width:38px;flex:none;border-radius:18px;display:grid;place-items:center;background:#a02c4b;color:white;border:1px solid #ffafc844;box-shadow:0 2px 12px #10000b66}
+.halo-end:hover {background:#ce3855}
+.halo-mic[data-muted=true] i {color:#983258!important;background:#ffedf6;outline-color:#dc84a95c}
+.halo-actions i {transition:background .12s,box-shadow .12s}
+.halo-actions summary {list-style:none}
+.halo-more summary i {font-size:calc(var(--disc)*.27);letter-spacing:.08em}
+.halo-more[open] summary i {background:#d6ceff}
+.halo-more>div {max-height:min(48vh,340px);overscroll-behavior:contain}
+.night :is(.halo-controls,.desktop-titlebar-actions,.tn-tabs) :is(button,summary):focus-visible {outline:2px solid #cbbbff;outline-offset:3px}
+.night .night-info form button[aria-label] {background:#302e43;min-width:30px}
+.night .night-info form {max-width:calc(100vw - 22px)}
+.night .night-copy h1 button {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.workspace.night .panel .tn-tabs {display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 28px;padding:0 8px;gap:2px;align-items:center}
+.workspace.night .panel .tn-tabs button {justify-content:center;min-width:0;min-height:34px;padding:0;font-size:clamp(12px,1vw,15px);text-align:center}
+.workspace.night .panel .tn-tabs button.tn-dismiss {border-radius:50%;min-height:28px;background:#ffffff09}
+.workspace.night .panel .tn-tabs button.tn-dismiss:hover {background:#ffffff22}
+.night .night-ask form>div button:last-child:enabled {background:#e6ddff;color:#342454}
+.night .night-ask input::placeholder {text-overflow:ellipsis}
+.night .night-ask input {text-overflow:ellipsis}
+.workspace.twilight.night .safety {display:flex;align-items:center;flex-wrap:nowrap;width:max-content;gap:6px;max-width:92vw;top:10vh}
+.workspace.twilight.night .safety button {white-space:nowrap;min-height:30px;padding:7px 11px}
+.workspace.twilight.night .safety .danger {order:-1}
+.workspace.twilight.night.night-drawer .halo-caption {max-height:3.55em}
+.workspace.desktop-compact .tn-status-heading,.workspace.twilight.focused .tn-status-heading {overflow-wrap:anywhere;text-wrap:balance;max-width:94%;max-height:4em;overflow:auto;font-size:clamp(14px,2.5vh,24px)}
+@media(max-width:1100px){
+ .workspace.twilight.night.night-drawer .night-copy p {margin-bottom:2vh}
+ .workspace.twilight.night.night-drawer .night-copy nav {gap:0}
+ .workspace.twilight.night.night-drawer .night-copy nav button {height:4.9vh}
+}
+@media(max-width:940px){
+ .workspace.twilight.night.night-drawer .panel {inset:88px 3vw 136px;width:auto;height:auto}
+ .workspace.twilight.night.night-drawer .stage .voice-dock {width:96vw;left:2vw;translate:none;bottom:2vh}
+ .workspace.twilight.night.night-drawer .stage .naina-v2-stage {visibility:hidden}
+ .night.night-drawer :is(.night-copy,.night-ask,.night-info){display:none}
+ .workspace.twilight.night .safety {top:48px;left:3vw}
+ .workspace.twilight.night .safety button {font-size:11px;padding:5px 8px}
+ .night .night-info form {top:14vh;width:min(275px,55vw)}
+ .workspace.night .halo-caption {max-height:3.55em}
+}
+@media(max-width:560px){
+ .night .night-ask input{font-size:12px}
+ .night:not(.night-drawer) .night-ask {width:49vw}
+ .night .night-info form{width:64vw}
+ .night .halo-actions>button,.night .halo-actions summary{font-size:10.5px}
+ .workspace.twilight.night .safety {max-width:94vw;overflow-x:auto;scrollbar-width:thin}
+}
+@media(max-height:590px){
+ .workspace.twilight.night .safety {top:42px}
+ .workspace.twilight.night.night-live .night-copy {top:76px}
+ .workspace.twilight.night .night-copy p {display:none}
+ .workspace.twilight.night .night-copy nav {margin-top:8px;gap:1px}
+ .workspace.twilight.night .night-copy nav button {min-height:24px;height:5.3vh}
+}
+@media(max-width:940px){
+ .workspace.twilight.night.night-drawer.night-live .panel,.workspace.twilight.night.night-drawer .panel {bottom:calc(142px + 2vh);top:86px}
+ .workspace.twilight.night.night-drawer .voice-dock .halo-caption {max-height:3.4em}
+ .workspace.twilight.night.night-drawer .stage .voice-dock {bottom:2vh}
+}
+@media(min-width:941px) and (max-width:1220px){
+ .workspace.twilight.night.night-drawer .stage{width:33vw;right:366px}
+ .workspace.twilight.night.night-drawer .night-copy{max-width:27vw}
+}
+
+.workspace.twilight.night .stage .stage-caption {
+  position:relative; z-index:6;
+  width:fit-content; max-width:min(100%,620px); max-height:5.1em; overflow:auto;
+  margin:0 auto 2px; padding:8px 16px; border-radius:18px;
+  background:rgba(13,11,28,.92); color:#fff;
+  border:1px solid #ffffff30; box-shadow:0 4px 20px #0003; text-align:center;
+  font-size:clamp(15px,1.2vw,20px); line-height:1.4; overflow-wrap:anywhere; scrollbar-width:thin;
+}
+.stage-caption b,.reading-view strong {color:#ccbbff;margin-right:6px}
+.panel .pane-heading {display:flex;align-items:center;justify-content:space-between;flex:none;padding:10px 16px;border-bottom:1px solid #ffffff20}
+.panel .pane-heading button {display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#ffffff0d;cursor:pointer}
+.panel .reading-view {min-height:0;flex:1;overflow:auto;overflow-wrap:anywhere;padding:14px}
+.reading-view p {white-space:pre-wrap;margin:0 0 14px;line-height:1.5}
+
+.night .voice-dock:has(.stage-caption) .ribbon-waveform {display:none}
+@media(max-width:940px){
+  .workspace.twilight.night.night-drawer .stage .stage-caption {display:none}
+}
+.night .halo-more[open]>div {max-height:65vh;overflow-y:auto}

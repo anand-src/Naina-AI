@@ -35,9 +35,12 @@ export class DesktopSecretStore {
     userDataDir: string;
     safeStorage?: SafeStorageLike | null;
     envKeyReader?: () => string;
+    secretFileName?: string;
+    labelPrefix?: string;
   }) {
     this.userDataDir = path.resolve(options.userDataDir);
-    this.secretFilePath = path.join(this.userDataDir, 'secrets', 'gemini-key.enc.json');
+    const fileName = options.secretFileName || 'gemini-key.enc.json';
+    this.secretFilePath = path.join(this.userDataDir, 'secrets', fileName);
     this.safeStorage = options.safeStorage ?? null;
     this.envKeyReader =
       options.envKeyReader ?? (() => (process.env.GEMINI_API_KEY || '').trim());
@@ -132,7 +135,7 @@ export class DesktopSecretStore {
     if (trimmed.length < 10 || /\s/.test(trimmed)) {
       return {
         ok: false,
-        error: 'Enter a valid non-empty Gemini API key (no spaces or line breaks).',
+        error: 'Enter a valid non-empty API key (no spaces or line breaks).',
         status: this.getStatus(),
       };
     }

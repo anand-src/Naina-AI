@@ -82,7 +82,7 @@ export class ScreenCapture {
 
   private async acquireDisplayStream(): Promise<MediaStream> {
     try {
-      // strict privacy: video only, NEVER request system audio or camera.
+      // Phase 2 strict privacy: video only, NEVER request system audio or camera.
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: {
           frameRate: { ideal: 2, max: 5 },

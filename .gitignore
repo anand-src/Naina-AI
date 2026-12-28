@@ -27,32 +27,22 @@ test-results/
 playwright-report/
 .vitest/
 
-# Local work, packaging and developer notes
+.env.*
+!.env.example
 build/
 build-staging/
 release-candidates/
-desktop.ini
-PHASE_*.md
-PROGRESS.md
-ROADMAP.md
-RELEASE_CHECKLIST.md
-.env.*
-!.env.example
+cache/
+agent/models/
+*.db*
+*.sqlite*
 *.pem
 *.key
 *.pfx
-*.sqlite*
-*.db
-*.db-*
 *.exe
 *.zip
-*.tsbuildinfo
-.cache/
-.vscode/
-.idea/
-
-# Local avatar assets
-*.blend*
-*.glb
-art/**/textures/
-public/naina*.png
+*.gguf
+*.onnx
+*.7z
+*.blockmap
+*.log

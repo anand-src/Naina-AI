@@ -8,7 +8,7 @@ import { AgentBridge, resolveAgentCommand } from '../../server/tools/AgentBridge
 
 const tempDirs: string[] = [];
 
-function makeTempDir(prefix = 'naina-release-test-') {
+function makeTempDir(prefix = 'naina-phase6-test-') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
@@ -40,7 +40,7 @@ afterEach(() => {
   }
 });
 
-describe('— DesktopSecretStore (DPAPI)', () => {
+describe('Phase 6 — DesktopSecretStore (DPAPI)', () => {
   it('saves, replaces, and removes a Gemini API key without storing plaintext', () => {
     const userDataDir = makeTempDir();
     const store = new DesktopSecretStore({
@@ -113,7 +113,7 @@ describe('— DesktopSecretStore (DPAPI)', () => {
   });
 });
 
-describe('— AgentBridge & Offline Error Handling', () => {
+describe('Phase 6 — AgentBridge & Offline Error Handling', () => {
   it('resolves bundled naina-agent.exe with Unicode cwd and fails gracefully if missing', async () => {
     const unicodeDir = path.join(makeTempDir(), 'Naina Space', 'नैना एजेंट');
     fs.mkdirSync(unicodeDir, { recursive: true });

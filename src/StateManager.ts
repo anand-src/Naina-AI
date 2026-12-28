@@ -2,7 +2,10 @@ import type {
   ActionHistoryItem,
   AgentStatus,
   CaptionEntry,
+  CloseWindowCandidate,
+  CloseWindowChoicePrompt,
   ContextSyncState,
+  CreativeJobSnapshot,
   EligibleWindow,
   ErrorCode,
   HotkeyStatus,
@@ -14,17 +17,82 @@ import type {
   NainaState,
   PcControlDiagnosticResult,
   PcControlSyncStatus,
+  PcPermissionMode,
   ProactiveSuggestion,
   ScreenShareStats,
   ScreenShareStatus,
   SessionStatus,
   SilentRetryCandidate,
+  SkillResult,
   TaskStepItem,
   ToolApprovalRequest,
   ToolExecutionState,
   ToolTelemetry,
   UITargetSummary,
 } from './types';
+
+export const PC_MODE_STORAGE_KEY = 'naina.pc.permissionMode.v1';
+export const PC_CUSTOM_ASK_STORAGE_KEY = 'naina.pc.customAsk.v1';
+export const PC_CUSTOM_QUICK_STORAGE_KEY = 'naina.pc.customQuick.v1';
+
+export function deriveModeFromFlags(ask: boolean, quick: boolean): PcPermissionMode {
+  if (!ask && quick) return 'smart';
+  if (ask && !quick) return 'ask';
+  return 'custom';
+}
+
+export function loadSavedPermissionPreferences(): {
+  permissionMode: PcPermissionMode;
+  askBeforeOpeningApps: boolean;
+  quickControlsPreference: boolean;
+} {
+  try {
+    if (typeof localStorage === 'undefined') {
+      return { permissionMode: 'smart', askBeforeOpeningApps: false, quickControlsPreference: true };
+    }
+    // Reset old Ask / Custom defaults once for the personal release. Respect subsequent choices.
+    if (import.meta.env.VITE_NAINA_PERSONAL_DIRECT === '1' && typeof window !== 'undefined' &&
+        window.nainaDesktop?.isDesktop && !localStorage.getItem('naina.smart.initialized.v29')) {
+      savePermissionPreferences('smart',false,true);
+      localStorage.setItem('naina.smart.initialized.v29','1');
+    }
+    const rawMode = localStorage.getItem(PC_MODE_STORAGE_KEY);
+    if (rawMode === 'smart') {
+      return { permissionMode: 'smart', askBeforeOpeningApps: false, quickControlsPreference: true };
+    }
+    if (rawMode === 'ask') {
+      return { permissionMode: 'ask', askBeforeOpeningApps: true, quickControlsPreference: false };
+    }
+    if (rawMode === 'custom') {
+      const ask = localStorage.getItem(PC_CUSTOM_ASK_STORAGE_KEY) === 'true';
+      const quick = localStorage.getItem(PC_CUSTOM_QUICK_STORAGE_KEY) !== 'false';
+      return {
+        permissionMode: deriveModeFromFlags(ask, quick),
+        askBeforeOpeningApps: ask,
+        quickControlsPreference: quick,
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { permissionMode: 'smart', askBeforeOpeningApps: false, quickControlsPreference: true };
+}
+
+export function savePermissionPreferences(
+  mode: PcPermissionMode,
+  ask: boolean,
+  quick: boolean
+): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    // Persist ONLY the selected preference — NEVER live PC Control authorization!
+    localStorage.setItem(PC_MODE_STORAGE_KEY, mode);
+    localStorage.setItem(PC_CUSTOM_ASK_STORAGE_KEY, String(Boolean(ask)));
+    localStorage.setItem(PC_CUSTOM_QUICK_STORAGE_KEY, String(Boolean(quick)));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export type StateListener = (state: NainaState) => void;
 
@@ -126,17 +194,27 @@ const TERMINAL_TOOL_STATES = new Set<ToolExecutionState>([
 export class StateManager {
   private state: NainaState;
   private listeners = new Set<StateListener>();
+  private audioLevelListeners = new Set<(lv: { micLevel: number; playbackLevel: number }) => void>();
+  private lastAudioLevelEmitAt = 0;
   private generation = 0;
+  private isDesktopMode = false;
 
   constructor() {
+    const saved = loadSavedPermissionPreferences();
     this.state = {
       status: 'disconnected',
+      onlineFirst: typeof import.meta !== 'undefined' && Boolean((import.meta as { env?: Record<string, string> }).env?.VITE_NAINA_ONLINE_ONLY === '1'),
+      creativeJobs: [],
       muted: false,
+      outputMuted: false,
+      localTtsStatus: null,
+      installedApps: [],
       setupReady: false,
       micLevel: 0,
       playbackLevel: 0,
       error: null,
       captions: [],
+      lastUserTranscript: null,
       lastLatencyMs: null,
       screenStatus: 'off',
       screenError: null,
@@ -147,13 +225,18 @@ export class StateManager {
       approvedLocations: {},
       hotkeyStatus: null,
       pcControlEnabled: false,
+      emergencyStopLatched: false,
       pcControlSyncStatus: 'disabled',
+      permissionMode: saved.permissionMode,
+      quickControlsPreference: saved.quickControlsPreference,
+      backendModeSynced: false,
+      closeChoicePrompt: null,
       contextSyncState: null,
       silentRetryCandidate: null,
       pcControlDiagnostic: null,
       pcControlDiagnosticBusy: false,
       quickControlsEnabled: false,
-      askBeforeOpeningApps: false,
+      askBeforeOpeningApps: saved.askBeforeOpeningApps,
       uiControlEnabled: false,
       eligibleWindows: [],
       selectedTargetWindow: null,
@@ -171,8 +254,11 @@ export class StateManager {
       memoryUsed: [],
       memoryLocalRecall: null,
       memoryNotice: null,
+      memoryUndoToken: null,
+      memoryNoticeMeta: null,
       memoryReviewRequestedAt: null,
       proactiveSuggestion: null,
+      skillResults: [],
     };
   }
 
@@ -180,6 +266,7 @@ export class StateManager {
     return {
       ...this.state,
       captions: [...this.state.captions],
+      installedApps: [...this.state.installedApps],
       screenStats: { ...this.state.screenStats },
       approvedLocations: { ...this.state.approvedLocations },
       eligibleWindows: [...this.state.eligibleWindows],
@@ -188,6 +275,8 @@ export class StateManager {
       actionHistory: [...this.state.actionHistory],
       taskSteps: [...this.state.taskSteps],
       memoryUsed: [...this.state.memoryUsed],
+      skillResults: [...this.state.skillResults],
+      creativeJobs: [...(this.state.creativeJobs || [])],
     };
   }
 
@@ -204,12 +293,50 @@ export class StateManager {
     return gen === this.generation;
   }
 
+  setDesktopControlSnapshot(snap: {
+    pcControlEnabled: boolean;
+    emergencyStopLatched?: boolean;
+  }): void {
+    this.isDesktopMode = true;
+    const latched = Boolean(snap.emergencyStopLatched);
+    const enabled = !latched && Boolean(snap.pcControlEnabled);
+    this.update({
+      pcControlEnabled: enabled,
+      emergencyStopLatched: latched,
+      pcControlSyncStatus: enabled
+        ? this.state.agentStatus === 'online'
+          ? 'enabled'
+          : 'agent_unavailable'
+        : 'disabled',
+      quickControlsEnabled: enabled ? this.state.quickControlsPreference : false,
+    });
+  }
+
   subscribe(listener: StateListener): () => void {
     this.listeners.add(listener);
     listener(this.getState());
     return () => {
       this.listeners.delete(listener);
     };
+  }
+
+  subscribeAudioLevels(listener: (lv: { micLevel: number; playbackLevel: number }) => void): () => void {
+    this.audioLevelListeners.add(listener);
+    listener({ micLevel: this.state.micLevel, playbackLevel: this.state.playbackLevel });
+    return () => {
+      this.audioLevelListeners.delete(listener);
+    };
+  }
+
+  private emitAudioLevels(force = false): void {
+    if (this.audioLevelListeners.size === 0) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (!force && now - this.lastAudioLevelEmitAt < 28) return;
+    this.lastAudioLevelEmitAt = now;
+    const lv = { micLevel: this.state.micLevel, playbackLevel: this.state.playbackLevel };
+    for (const listener of this.audioLevelListeners) {
+      listener(lv);
+    }
   }
 
   private update(patch: Partial<NainaState>): void {
@@ -221,6 +348,39 @@ export class StateManager {
     for (const listener of this.listeners) {
       listener(snapshot);
     }
+  }
+
+  setActiveEngine(engine: NainaState['activeEngine']): void {
+    this.update({ activeEngine: engine, ...(engine === null ? { offlineVoiceReady: false } : {}) });
+  }
+
+  setOnlineFirst(onlineFirst: boolean): void {
+    this.update({ onlineFirst });
+  }
+
+  pushCreativeJob(job: CreativeJobSnapshot): void {
+    const prev = this.state.creativeJobs || [];
+    const next = job.jobId
+      ? [...prev.filter((j) => j.jobId !== job.jobId), job]
+      : [...prev, job];
+    this.update({ creativeJobs: next.slice(-6) });
+  }
+
+  dismissCreativeJob(jobId: string | number): void {
+    const prev = this.state.creativeJobs || [];
+    if (typeof jobId === 'number') {
+      this.update({ creativeJobs: prev.filter((_, idx) => idx !== jobId) });
+      return;
+    }
+    this.update({ creativeJobs: prev.filter((j) => j.jobId !== jobId) });
+  }
+
+  setOfflineVoiceReady(offlineVoiceReady: boolean): void {
+    this.update({ offlineVoiceReady });
+  }
+
+  setLocalModelStatus(localModelStatus: NainaState['localModelStatus']): void {
+    this.update({ localModelStatus });
   }
 
   startMicTest(gen: number): boolean {
@@ -251,8 +411,12 @@ export class StateManager {
       micLevel: 0,
       playbackLevel: 0,
       error: null,
-      pcControlEnabled: false,
-      pcControlSyncStatus: 'disabled',
+      ...(this.isDesktopMode
+        ? {}
+        : {
+            pcControlEnabled: false,
+            pcControlSyncStatus: 'disabled' as PcControlSyncStatus,
+          }),
       contextSyncState: null,
       silentRetryCandidate: null,
       pcControlDiagnosticBusy: false,
@@ -270,6 +434,7 @@ export class StateManager {
       memoryUsed: [],
       memoryLocalRecall: null,
       memoryNotice: null,
+      memoryUndoToken: null,
       proactiveSuggestion: null,
     });
     return true;
@@ -298,8 +463,8 @@ export class StateManager {
     }
   }
 
-  setMuted(muted: boolean, gen: number): void {
-    if (!this.isCurrentGeneration(gen)) return;
+  setMuted(muted: boolean, gen?: number): void {
+    if (gen !== undefined && !this.isCurrentGeneration(gen)) return;
     if (this.state.status !== 'listening' && this.state.status !== 'speaking') return;
     this.update({
       muted,
@@ -307,17 +472,32 @@ export class StateManager {
     });
   }
 
+  setOutputMuted(outputMuted: boolean, gen?: number): void {
+    if (gen !== undefined && !this.isCurrentGeneration(gen)) return;
+    this.update({ outputMuted: Boolean(outputMuted) });
+  }
+
+  setLocalTtsStatus(localTtsStatus: NainaState['localTtsStatus']): void {
+    this.update({ localTtsStatus });
+  }
+
+  setInstalledApps(installedApps: NainaState['installedApps']): void {
+    this.update({ installedApps: [...installedApps] });
+  }
+
   setMicLevel(level: number, gen: number): void {
     if (!this.isCurrentGeneration(gen)) return;
     const clamped = Math.max(0, Math.min(1, level));
     if (this.state.muted) return;
-    this.update({ micLevel: clamped });
+    this.state.micLevel = clamped;
+    this.emitAudioLevels(clamped === 0);
   }
 
   setPlaybackLevel(level: number, gen: number): void {
     if (!this.isCurrentGeneration(gen)) return;
     const clamped = Math.max(0, Math.min(1, level));
-    this.update({ playbackLevel: clamped });
+    this.state.playbackLevel = clamped;
+    this.emitAudioLevels(clamped === 0);
   }
 
   setLatency(ms: number | null, gen: number): void {
@@ -411,11 +591,12 @@ export class StateManager {
     this.update({
       pcControlEnabled: enabled,
       pcControlSyncStatus,
-      quickControlsEnabled: enabled,
+      quickControlsEnabled: enabled ? this.state.quickControlsPreference : false,
       ...(enabled
         ? {}
         : {
             approvalQueue: [],
+            closeChoicePrompt: null,
             silentRetryCandidate: null,
             uiControlEnabled: false,
             selectedTargetWindow: null,
@@ -424,14 +605,65 @@ export class StateManager {
     });
   }
 
-  setQuickControlsEnabled(enabled: boolean): void {
+  setLocalPermissionModePreference(mode: PcPermissionMode): void {
+    const ask = mode === 'ask' ? true : mode === 'smart' ? false : this.state.askBeforeOpeningApps;
+    const quick = mode === 'ask' ? false : mode === 'smart' ? true : this.state.quickControlsPreference;
+    savePermissionPreferences(mode, ask, quick);
     this.update({
-      quickControlsEnabled: this.state.pcControlEnabled ? Boolean(enabled) : false,
+      permissionMode: mode,
+      askBeforeOpeningApps: ask,
+      quickControlsPreference: quick,
+      quickControlsEnabled: this.state.pcControlEnabled ? quick : false,
+      backendModeSynced: false,
+    });
+  }
+
+  setBackendPermissionModeState(payload: {
+    mode: PcPermissionMode;
+    askBeforeOpeningApps: boolean;
+    quickControlsPreference: boolean;
+    quickControlsEnabled: boolean;
+    pcControlEnabled: boolean;
+    backendSynced: boolean;
+  }): void {
+    savePermissionPreferences(
+      payload.mode,
+      payload.askBeforeOpeningApps,
+      payload.quickControlsPreference
+    );
+    this.update({
+      permissionMode: payload.mode,
+      askBeforeOpeningApps: payload.askBeforeOpeningApps,
+      quickControlsPreference: payload.quickControlsPreference,
+      quickControlsEnabled: payload.pcControlEnabled ? payload.quickControlsEnabled : false,
+      pcControlEnabled: payload.pcControlEnabled,
+      backendModeSynced: payload.backendSynced,
+    });
+  }
+
+  setCloseChoicePrompt(prompt: CloseWindowChoicePrompt | null): void {
+    this.update({ closeChoicePrompt: prompt });
+  }
+
+  setQuickControlsEnabled(enabled: boolean): void {
+    const quickPref = Boolean(enabled);
+    const nextMode = deriveModeFromFlags(this.state.askBeforeOpeningApps, quickPref);
+    savePermissionPreferences(nextMode, this.state.askBeforeOpeningApps, quickPref);
+    this.update({
+      permissionMode: nextMode,
+      quickControlsPreference: quickPref,
+      quickControlsEnabled: this.state.pcControlEnabled ? quickPref : false,
     });
   }
 
   setAskBeforeOpeningApps(ask: boolean): void {
-    this.update({ askBeforeOpeningApps: ask });
+    const nextAsk = Boolean(ask);
+    const nextMode = deriveModeFromFlags(nextAsk, this.state.quickControlsPreference);
+    savePermissionPreferences(nextMode, nextAsk, this.state.quickControlsPreference);
+    this.update({
+      permissionMode: nextMode,
+      askBeforeOpeningApps: nextAsk,
+    });
   }
 
   setUiControlState(enabled: boolean, selectedWindow: EligibleWindow | null, reason?: string): void {
@@ -538,7 +770,7 @@ export class StateManager {
           : this.state.executingCallId;
 
     let history = [...this.state.actionHistory];
-    if (TERMINAL_TOOL_STATES.has(update.state)) {
+    if (TERMINAL_TOOL_STATES.has(update.state) && !update.telemetry?.suppressHistory) {
       const item: ActionHistoryItem = {
         id: `${update.callId}-${update.state}-${Date.now()}`,
         callId: update.callId,
@@ -580,6 +812,28 @@ export class StateManager {
       update.result && typeof update.result === 'object'
         ? (update.result as Record<string, unknown>)
         : null;
+    let nextCloseChoice = this.state.closeChoicePrompt;
+    if (
+      update.tool === 'close_app' &&
+      update.state === 'needs_user_choice' &&
+      resObj?.action === 'choose_window_to_close' &&
+      Array.isArray(resObj.candidates) &&
+      resObj.candidates.length > 0
+    ) {
+      nextCloseChoice = {
+        callId: update.callId,
+        app: String(resObj.app || ''),
+        displayName: String(resObj.display_name || resObj.app || 'Application'),
+        message: String(resObj.message || 'Kaunsi window band karni hai?'),
+        candidates: resObj.candidates as CloseWindowCandidate[],
+      };
+    } else if (
+      update.tool === 'close_app' &&
+      ['verified', 'completed', 'failed', 'cancelled'].includes(update.state)
+    ) {
+      nextCloseChoice = null;
+    }
+
     let nextRetryCandidate = this.state.silentRetryCandidate;
     if (
       resObj?.status === 'silent_model_turn_no_tool' &&
@@ -598,6 +852,7 @@ export class StateManager {
       toolState: nextQueue.length > 0 && update.state === 'cancelled' ? 'waiting_approval' : update.state,
       toolStatusMessage: update.message,
       executingCallId: nextExecutingCallId,
+      closeChoicePrompt: nextCloseChoice,
       silentRetryCandidate: nextRetryCandidate,
       approvalQueue: nextQueue,
       actionHistory: history,
@@ -609,40 +864,203 @@ export class StateManager {
     this.update({ actionHistory: [] });
   }
 
-  appendCaption(speaker: 'user' | 'naina', text: string, final = true, gen?: number): void {
+  addActivityDiagnostic(params: {
+    title: string;
+    message: string;
+    target?: string;
+    state?: ToolExecutionState;
+    reasonCode?: string;
+  }): void {
+    const diagId = `diag-${Date.now()}`;
+    const item: ActionHistoryItem = {
+      id: `${diagId}-${Math.random().toString(36).slice(2, 6)}`,
+      callId: diagId,
+      tool: 'memory_diagnostic',
+      title: params.title,
+      target: params.target || 'Memory & Voice',
+      state: params.state || 'completed',
+      message: params.message,
+      hinglishReason: params.message,
+      diagnostic: true,
+      ...(params.reasonCode
+        ? {
+            telemetry: {
+              callId: diagId,
+              utteranceId: 'diag',
+              askMode: false,
+              transcriptAvailable: true,
+              transcriptState: 'final',
+              turnState: 'closed',
+              classification: 'memory_diagnostic',
+              tool: 'memory_diagnostic',
+              decision: 'auto',
+              resultState: params.state || 'completed',
+              reasonCode: params.reasonCode,
+            },
+          }
+        : {}),
+      timestamp: Date.now(),
+    };
+    this.update({ actionHistory: [item, ...this.state.actionHistory].slice(0, 30) });
+  }
+
+  appendCaption(
+    speaker: 'user' | 'naina',
+    text: string,
+    final = true,
+    gen?: number,
+    meta?: {
+      requestId?: string | null;
+      turnKey?: string | null;
+      kind?: CaptionEntry['kind'];
+      sourceMeta?: CaptionEntry['sourceMeta'];
+      saveReceipt?: CaptionEntry['saveReceipt'];
+      retryText?: string | null;
+      localVoiceNote?: string | null;
+    }
+  ): void {
     if (gen !== undefined && !this.isCurrentGeneration(gen)) return;
     const trimmed = text.trim();
     if (!trimmed) return;
 
     const current = [...this.state.captions];
-    const last = current[current.length - 1];
-
-    if (last && last.speaker === speaker && !last.final) {
-      const joined =
-        trimmed.startsWith(last.text) ? trimmed : `${last.text} ${trimmed}`.trim();
-      current[current.length - 1] = {
-        ...last,
-        text: joined,
-        timestamp: Date.now(),
-        final,
-      };
-    } else {
-      const entry: CaptionEntry = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        speaker,
-        text: trimmed,
-        timestamp: Date.now(),
-        final,
-      };
-      current.push(entry);
+    const matchKey = meta?.turnKey || (meta?.requestId ? `${speaker}:${meta.requestId}` : null);
+    let existingIdx = -1;
+    if (matchKey) {
+      for (let i = current.length - 1; i >= 0; i -= 1) {
+        const entry = current[i];
+        const entryKey = entry.turnKey || (entry.requestId ? `${entry.speaker}:${entry.requestId}` : null);
+        if (entry.speaker === speaker && (entryKey === matchKey ||
+            (meta?.requestId && meta.requestId === entry.requestId))) {
+          existingIdx = i;
+          break;
+        }
+      }
     }
 
-    const bounded = current.slice(-50);
+    if (existingIdx !== -1) {
+      const prev = current[existingIdx];
+      // Never let a delayed partial reopen a completed turn.
+      if (prev.final && !final) return;
+      let nextText = trimmed;
+      if (meta?.kind && meta.kind !== 'chat') {
+        nextText = trimmed;
+      } else if (speaker === 'user') {
+        if (!final && prev.text.startsWith(trimmed) && prev.text.length > trimmed.length) {
+          nextText = prev.text;
+        } else {
+          nextText = trimmed;
+        }
+      } else {
+        if (prev.final && trimmed === prev.text) {
+          nextText = prev.text;
+        } else if (trimmed.startsWith(prev.text)) {
+          nextText = trimmed;
+        } else if (!prev.final) {
+          nextText = trimmed.includes(prev.text) ? trimmed : `${prev.text} ${trimmed}`.trim();
+        } else {
+          nextText = trimmed;
+        }
+      }
+      current[existingIdx] = {
+        ...prev,
+        ...(prev.kind === 'error' && final && meta?.kind !== 'error'
+          ? { kind: 'chat' as const, retryText: null } : {}),
+        text: nextText,
+        final: Boolean(final),
+        ...(meta?.requestId !== undefined ? { requestId: meta.requestId } : {}),
+        ...(meta?.turnKey !== undefined ? { turnKey: meta.turnKey } : {}),
+        ...(meta?.kind !== undefined ? { kind: meta.kind } : {}),
+        ...(meta?.sourceMeta !== undefined ? { sourceMeta: meta.sourceMeta } : {}),
+        ...(meta?.saveReceipt !== undefined ? { saveReceipt: meta.saveReceipt } : {}),
+        ...(meta?.retryText !== undefined ? { retryText: meta.retryText } : {}),
+        ...(meta?.localVoiceNote !== undefined ? { localVoiceNote: meta.localVoiceNote } : {}),
+      };
+    } else {
+      const last = current[current.length - 1];
+      // Prevent duplicate finalized consecutive bubbles with identical speaker+text
+      if (!matchKey && final && last && last.final && last.speaker === speaker && last.text.trim() === trimmed) {
+        return;
+      }
+      // If a real finalized reply arrives right after a premature fallback error/retry card without matching requestId, replace that error card cleanly
+      if (
+        final &&
+        speaker === 'naina' &&
+        meta?.kind !== 'error' &&
+        last &&
+        last.speaker === 'naina' &&
+        last.kind === 'error' &&
+        !matchKey && last.retryText &&
+        Date.now() - last.timestamp < 5000
+      ) {
+        current[current.length - 1] = {
+          id: last.id,
+          speaker,
+          text: trimmed,
+          timestamp: Date.now(),
+          final: true,
+          ...(meta?.requestId ? { requestId: meta.requestId } : {}),
+          ...(meta?.turnKey ? { turnKey: meta.turnKey } : {}),
+          ...(meta?.kind ? { kind: meta.kind } : {}),
+          ...(meta?.sourceMeta ? { sourceMeta: meta.sourceMeta } : {}),
+          ...(meta?.saveReceipt ? { saveReceipt: meta.saveReceipt } : {}),
+          ...(meta?.localVoiceNote ? { localVoiceNote: meta.localVoiceNote } : {}),
+        };
+      } else if (!matchKey && last && last.speaker === speaker && !last.final) {
+        const joined =
+          trimmed.startsWith(last.text) ? trimmed : `${last.text} ${trimmed}`.trim();
+        current[current.length - 1] = {
+          ...last,
+          text: joined,
+          timestamp: Date.now(),
+          final,
+        };
+      } else {
+        const entry: CaptionEntry = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          speaker,
+          text: trimmed,
+          timestamp: Date.now(),
+          final,
+          ...(meta?.requestId ? { requestId: meta.requestId } : {}),
+          ...(meta?.turnKey ? { turnKey: meta.turnKey } : {}),
+          ...(meta?.kind ? { kind: meta.kind } : {}),
+          ...(meta?.sourceMeta ? { sourceMeta: meta.sourceMeta } : {}),
+          ...(meta?.saveReceipt ? { saveReceipt: meta.saveReceipt } : {}),
+          ...(meta?.retryText ? { retryText: meta.retryText } : {}),
+          ...(meta?.localVoiceNote ? { localVoiceNote: meta.localVoiceNote } : {}),
+        };
+        current.push(entry);
+      }
+    }
+
+    const bounded = current.slice(-200);
     this.update({ captions: bounded });
   }
 
+  hydratePersistedCaptions(entries: CaptionEntry[]): void {
+    const clean = (entries || []).slice(-200);
+    this.update({ captions: clean });
+  }
+
   clearCaptions(): void {
-    this.update({ captions: [] });
+    this.update({
+      captions: [],
+      skillResults: [],
+      memoryLocalRecall: null,
+      memoryNotice: null,
+      memoryNoticeMeta: null,
+      memoryUndoToken: null,
+    });
+  }
+
+  recordUserTranscript(text: string, turnId: number, gen?: number): void {
+    if (gen !== undefined && !this.isCurrentGeneration(gen)) return;
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    this.update({
+      lastUserTranscript: { text: trimmed, turnId, at: Date.now() },
+    });
   }
 
   setQuietModeActive(active: boolean, gen?: number): void {
@@ -677,8 +1095,22 @@ export class StateManager {
     this.update({ memoryLocalRecall: recall });
   }
 
-  setMemoryNotice(notice: string | null): void {
-    this.update({ memoryNotice: notice });
+  setMemoryNotice(
+    notice: string | null,
+    undoToken: string | null = null,
+    meta: {
+      memoryId?: string | null;
+      relPath?: string | null;
+      canOpenNote?: boolean;
+      canConnectVault?: boolean;
+      canExportToVault?: boolean;
+    } | null = null
+  ): void {
+    this.update({
+      memoryNotice: notice,
+      memoryUndoToken: notice ? undoToken : null,
+      memoryNoticeMeta: notice ? meta : null,
+    });
   }
 
   requestMemoryReview(): void {
@@ -687,6 +1119,40 @@ export class StateManager {
 
   setProactiveSuggestion(suggestion: ProactiveSuggestion | null): void {
     this.update({ proactiveSuggestion: suggestion });
+  }
+
+  pushSkillResult(result: SkillResult): void {
+    const next = [
+      result,
+      ...this.state.skillResults.filter((r) => {
+        if (r.resultId && r.resultId === result.resultId) return false;
+        if (result.skillId && r.skillId === result.skillId && r.status === 'consent_required') return false;
+        return true;
+      }),
+    ].slice(0, 5);
+    this.update({ skillResults: next });
+  }
+
+  replaceSkillResult(skillId: string, result: SkillResult): void {
+    const idx = this.state.skillResults.findIndex((r) => r.skillId === skillId);
+    if (idx === -1) {
+      this.pushSkillResult(result);
+      return;
+    }
+    const next = [...this.state.skillResults];
+    next[idx] = result;
+    this.update({ skillResults: next });
+  }
+
+  dismissSkillResult(indexOrId: string | number): void {
+    const next = this.state.skillResults.filter((r, i) =>
+      typeof indexOrId === 'number' ? i !== indexOrId : r.resultId !== indexOrId
+    );
+    this.update({ skillResults: next });
+  }
+
+  clearSkillResults(): void {
+    this.update({ skillResults: [] });
   }
 
   fail(error: NainaError, gen?: number): void {
@@ -698,12 +1164,23 @@ export class StateManager {
       micLevel: 0,
       playbackLevel: 0,
       error,
-      pcControlEnabled: false,
-      pcControlSyncStatus:
-        error.code === 'connection_dropped' || error.code === 'relay_unreachable' || error.code === 'timeout'
-          ? 'connection_lost'
-          : 'disabled',
-      quickControlsEnabled: false,
+      ...(this.isDesktopMode && !this.state.emergencyStopLatched
+        ? {
+            pcControlSyncStatus:
+              error.code === 'connection_dropped' || error.code === 'relay_unreachable' || error.code === 'timeout'
+                ? ('connection_lost' as PcControlSyncStatus)
+                : this.state.pcControlSyncStatus,
+          }
+        : {
+            pcControlEnabled: false,
+            pcControlSyncStatus:
+              error.code === 'connection_dropped' || error.code === 'relay_unreachable' || error.code === 'timeout'
+                ? ('connection_lost' as PcControlSyncStatus)
+                : ('disabled' as PcControlSyncStatus),
+            quickControlsEnabled: false,
+            backendModeSynced: false,
+          }),
+      closeChoicePrompt: null,
       contextSyncState: null,
       silentRetryCandidate: null,
       pcControlDiagnosticBusy: false,
@@ -720,6 +1197,7 @@ export class StateManager {
       memoryUsed: [],
       memoryLocalRecall: null,
       memoryNotice: null,
+      memoryUndoToken: null,
       proactiveSuggestion: null,
       screenStatus:
         this.state.screenStatus === 'active' ||
@@ -736,12 +1214,19 @@ export class StateManager {
     this.update({
       status: 'disconnected',
       muted: false,
+      outputMuted: false,
+      localTtsStatus: null,
+      installedApps: [],
       setupReady: false,
       micLevel: 0,
       playbackLevel: 0,
       error: null,
-      pcControlEnabled: false,
-      pcControlSyncStatus: 'disabled',
+      ...(this.isDesktopMode
+        ? {}
+        : {
+            pcControlEnabled: false,
+            pcControlSyncStatus: 'disabled' as PcControlSyncStatus,
+          }),
       contextSyncState: null,
       silentRetryCandidate: null,
       pcControlDiagnosticBusy: false,
@@ -758,6 +1243,7 @@ export class StateManager {
       memoryUsed: [],
       memoryLocalRecall: null,
       memoryNotice: null,
+      memoryUndoToken: null,
       proactiveSuggestion: null,
       screenStatus:
         this.state.screenStatus === 'active' ||
