@@ -32,11 +32,15 @@ jobs:
         run: |
           $installer = @(Get-Item 'release-candidates/online-v*/Naina-AI-Online-Setup-*-x64.exe')
           if ($installer.Count -ne 1) { throw 'Expected one x64 installer' }
-          $folder = Join-Path $env:LOCALAPPDATA 'Programs\Naina AI Online'
+          $folder = Join-Path $env:LOCALAPPDATA 'Programs\naina-online'
           if (Test-Path $folder) { throw 'Expected clean hosted runner' }
           $watch = [Diagnostics.Stopwatch]::StartNew()
           $install = Start-Process -FilePath $installer[0].FullName -ArgumentList '/S' -PassThru -Wait
-          $env:NAINA_TEST_INSTALLED_EXE = Join-Path $folder 'Naina AI Online.exe'
+          $found = @(Get-ChildItem "$env:LOCALAPPDATA\Programs\*\Naina AI Online.exe" -File)
+          Write-Host "Installer exit $($install.ExitCode), matching applications $($found.Count)"
+          if ($found.Count -ne 1) { throw 'Expected one installed Naina AI Online' }
+          $folder = $found[0].DirectoryName
+          $env:NAINA_TEST_INSTALLED_EXE = $found[0].FullName
           if ($install.ExitCode -ne 0 -or !(Test-Path $env:NAINA_TEST_INSTALLED_EXE)) { throw 'Silent install failed' }
           $count = @(Get-ChildItem "$folder\resources" -File -Recurse).Count
           Write-Host "Installed in $($watch.ElapsedMilliseconds) ms, resource files $count"
@@ -56,7 +60,7 @@ jobs:
           path: upload/*
           if-no-files-found: error
   publish:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Release Naina Online 0.1.38 with first-run Gemini setup and lean Windows installer')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Verify one-click installation directory and publish Naina 0.1.38')
     needs: build
     runs-on: ubuntu-latest
     permissions:
