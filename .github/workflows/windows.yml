@@ -8,7 +8,6 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
@@ -27,7 +26,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run typecheck:electron
       - run: npm run test:regression
-      - run: npm exec -- vitest run linked-commands halo-voice intent-gate open-app-feedback night-home voice-execution-lifecycle --maxWorkers=1 --testTimeout=45000
+      - run: npm exec -- vitest run online-speaker state-player linked-commands halo-voice intent-gate open-app-feedback night-home voice-execution-lifecycle --maxWorkers=1 --testTimeout=45000
       - run: npm run release:build
       - name: Check the audited installer
         run: |
@@ -43,11 +42,7 @@ jobs:
           path: upload/*
           if-no-files-found: error
   publish:
-    if: >-
-      always() && !cancelled() && github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && needs.build.result == 'success') ||
-       (github.event_name == 'push' && github.event.head_commit.message == 'Publish Naina Online v0.1.35 for Windows x64' &&
-        github.event.before == '60a3c3dcd6171c9ec8316e87b44be5029f35ea29'))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Release Naina Online 0.1.36 with animated portrait and spoken replies')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -57,8 +52,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Naina-Windows
-          github-token: ${{ github.token }}
-          run-id: ${{ github.event_name == 'push' && '52288886577' || github.run_id }}
       - name: Publish Windows release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -68,4 +61,4 @@ jobs:
           exe=$(ls Naina-AI-Online-Setup-*-x64.exe)
           version=${exe#Naina-AI-Online-Setup-}
           version=${version%-x64.exe}
-          gh release create "v$version" "$exe" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Naina Online $version for Windows x64" --notes "Unsigned Windows x64 installer. Internet and your own compatible API credentials are required for cloud features. Personal artwork, saved memories and offline models are excluded."
+          gh release create "v$version" "$exe" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Naina Online $version for Windows x64" --notes "Unsigned Windows x64 installer. Internet and your own compatible API credentials are required for cloud features. Includes Naina’s animated portrait and Windows voice fallback for text responses. Personal memories, keys and offline models are excluded."

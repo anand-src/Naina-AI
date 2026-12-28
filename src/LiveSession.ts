@@ -109,6 +109,8 @@ export class LiveSession {
   private unloadHandler: (() => void) | null = null;
   private localPlayer: AudioPlayer | null = null;
   private pendingChatRequests = new Map<string, { text: string; timer: ReturnType<typeof setTimeout> }>();
+  private receivedLiveAudio = false;
+  private pendingLiveReply: { turnKey: string; text: string } | null = null;
   private spokenTurnKeys = new Set<string>();
 
   constructor(deps: LiveSessionDeps = {}) {
@@ -248,17 +250,24 @@ export class LiveSession {
     lang?: string;
     requestId?: string | null;
     speakLocal?: boolean;
+    ordinaryReply?: boolean;
     gen: number;
   }): Promise<void> {
     if (!params.speakLocal || !this.state.isCurrentGeneration(params.gen)) return;
     if (this.spokenTurnKeys.has(params.turnKey)) return;
     const st = this.state.getState();
     const mem = st.memoryState;
-    if (!mem?.localTtsEnabled || mem.privateSession || st.quietModeActive || st.outputMuted) {
+    // Memory readout is opt-in. Normal online replies follow speaker controls.
+    if ((!params.ordinaryReply && !mem?.localTtsEnabled) || mem?.privateSession ||
+        st.quietModeActive || st.outputMuted || st.emergencyStopLatched) {
       return;
     }
-    if (/[A-Za-z]:\\|AIza[0-9A-Za-z_-]{8,}/i.test(params.text) || params.text.length > 240) {
+    if (/[A-Za-z]:\\|AIza[0-9A-Za-z_-]{8,}/i.test(params.text) || (!params.ordinaryReply && params.text.length > 240)) {
       return;
+    }
+    if (params.ordinaryReply && params.text.length > 240) {
+      const excerpt = params.text.slice(0, 239);
+      params = { ...params, text: excerpt.slice(0, excerpt.lastIndexOf(' ') > 120 ? excerpt.lastIndexOf(' ') : 239) + '…' };
     }
     if (this.spokenTurnKeys.size >= 64) {
       const oldest = this.spokenTurnKeys.values().next().value;
@@ -271,24 +280,27 @@ export class LiveSession {
       // Never play Gemini PCM and local SAPI/OneCore TTS simultaneously
       this.player?.interrupt();
       const scaledGain = this.player?.getVolumeGain?.() ?? 1.0;
-      const effectiveTtsVolume = Math.min(100, Math.max(15, Math.round((mem.localTtsVolume ?? 85) * scaledGain)));
+      const effectiveTtsVolume = Math.min(100, Math.max(15, Math.round((mem?.localTtsVolume ?? 85) * scaledGain)));
       const targetPlayer = this.player || this.ensureLocalPlayer(params.gen);
       const wantRenderedWav = Boolean(targetPlayer?.enqueueWav);
       let res = await this.speakLocalText(params.text, {
         lang: params.lang || 'hinglish',
         requestId: params.requestId ?? params.turnKey,
-        voiceName: mem.localTtsVoice ?? null,
-        rate: mem.localTtsRate ?? 1.0,
+        voiceName: mem?.localTtsVoice ?? null,
+        rate: mem?.localTtsRate ?? 1.0,
         volume: effectiveTtsVolume,
         ...(wantRenderedWav ? { renderAudio: true } : {}),
       });
       if (!this.state.isCurrentGeneration(params.gen)) return;
       if (wantRenderedWav && res.available && !res.ok && !res.cancelled) {
+        const current = this.state.getState();
+        if (epoch !== this.speechEpoch || current.outputMuted || current.quietModeActive ||
+            current.emergencyStopLatched || current.memoryState?.privateSession) return;
         res = await this.speakLocalText(params.text, {
           lang: params.lang || 'hinglish',
           requestId: params.requestId ?? params.turnKey,
-          voiceName: mem.localTtsVoice ?? null,
-          rate: mem.localTtsRate ?? 1.0,
+          voiceName: mem?.localTtsVoice ?? null,
+          rate: mem?.localTtsRate ?? 1.0,
           volume: effectiveTtsVolume,
         });
         if (!this.state.isCurrentGeneration(params.gen)) return;
@@ -301,7 +313,7 @@ export class LiveSession {
             !current.memoryState?.privateSession;
         });
       }
-      if (!res.available) {
+      if ((!res.available || !res.ok) && !res.cancelled) {
         this.state.setLocalTtsStatus({
           available: false,
           engine: 'windows_sapi',
@@ -317,6 +329,7 @@ export class LiveSession {
           state: 'failed',
           reasonCode: 'local_tts_unavailable',
         });
+        if (params.ordinaryReply) return;
         this.state.appendCaption('naina', params.text, true, params.gen, {
           requestId: params.requestId ?? null,
           turnKey: params.turnKey,
@@ -1052,6 +1065,7 @@ export class LiveSession {
       }
       case 'audio': {
         if (!this.setupConfirmed || !this.player || this.localCapture || this.state.getState().activeEngine === 'local') return;
+        this.receivedLiveAudio = true;
         this.speechEpoch++;
         this.settleChatRequest(null);
         if (this.state.getState().quietModeActive || this.state.getState().outputMuted) return;
@@ -1068,6 +1082,9 @@ export class LiveSession {
       }
       case 'interrupted':
       case 'audio_interrupt': {
+        this.pendingLiveReply = null;
+        this.receivedLiveAudio = false;
+        this.speechEpoch++;
         this.player?.interrupt();
         void this.stopLocalSpeech(msg.type === 'audio_interrupt' ? 'provider_fallback' : 'barge_in');
         this.state.setSpeaking(false, gen);
@@ -1080,9 +1097,18 @@ export class LiveSession {
         }
         break;
       }
-      case 'turn_complete':
+      case 'turn_complete': {
+        // Wait for the entire turn. PCM often arrives after the final caption.
+        const reply = this.pendingLiveReply;
+        this.pendingLiveReply = null;
+        const hadAudio = this.receivedLiveAudio;
+        this.receivedLiveAudio = false;
+        if (reply && !hadAudio) {
+          void this.maybeSpeakLocalRecall({ ...reply, speakLocal: true, ordinaryReply: true, gen });
+        }
         // Voice boundaries carry no typed request ID. Keep each request's own timeout.
         break;
+      }
       case 'caption': {
         if (msg.speaker === 'naina' && (msg.final !== false || !this.isTextCloudOrLocalEngine(this.state.getState().activeEngine))) {
           this.settleChatRequest(msg.requestId ?? null);
@@ -1098,6 +1124,10 @@ export class LiveSession {
           ...(msg.saveReceipt !== undefined ? { saveReceipt: msg.saveReceipt } : {}),
           ...(msg.retryText !== undefined ? { retryText: msg.retryText } : {}),
         });
+        const ordinaryReply = this.state.getState().onlineFirst && (!msg.kind || msg.kind === 'chat');
+        if (ordinaryReply && msg.liveTranscript && msg.speaker === 'naina' && turnKey && msg.final && msg.text.trim()) {
+          this.pendingLiveReply = { turnKey, text: msg.text };
+        }
         if (msg.speaker === 'naina' && msg.speakLocal && msg.final !== false && turnKey) {
           void this.maybeSpeakLocalRecall({
             turnKey,
@@ -1105,6 +1135,7 @@ export class LiveSession {
             lang: msg.speakLang,
             requestId: msg.requestId ?? null,
             speakLocal: true,
+            ordinaryReply,
             gen,
           });
         }
@@ -1494,6 +1525,8 @@ export class LiveSession {
 
   private async teardownResources(): Promise<void> {
     this.setupConfirmed = false;
+    this.pendingLiveReply = null;
+    this.receivedLiveAudio = false;
     this.speechEpoch++;
     this.finishLocalCommand(true);
     this.handsFreeVad?.reset();

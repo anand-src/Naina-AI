@@ -1396,12 +1396,13 @@ export function createRelayServer(options = {}) {
       if (closing) return;
       if (expectedTurnId !== null && buf.turnId !== expectedTurnId) return;
       for (const cap of buf.captions) {
-        if (cap.text && cap.text !== lastModelCaption) {
+        if (cap.text && (cap.text !== lastModelCaption || cap.final)) {
           lastModelCaption = cap.text;
           sendJson({
             type: 'caption',
             speaker: 'naina',
             text: cap.text,
+            liveTranscript: true,
             final: Boolean(cap.final),
             ...(cap.turnKey ? { turnKey: cap.turnKey } : {}),
           });
@@ -3779,6 +3780,7 @@ export function createRelayServer(options = {}) {
                             type: 'caption',
                             speaker: 'naina',
                             text: mergedOut,
+                            liveTranscript: true,
                             final: Boolean(outputTx.finished),
                             ...(outReqId ? { requestId: outReqId } : {}),
                             turnKey: outTurnKey,
@@ -4103,7 +4105,7 @@ export function createRelayServer(options = {}) {
         const reply = (text, { speak = false, kind = 'chat' } = {}) => {
           sendJson({
             type: 'caption', speaker: 'naina', text, final: true, requestId, kind,
-            turnKey: `reply-${requestId}`, modality: localVoice ? 'voice' : 'text', speakLocal: speak,
+            turnKey: `reply-${requestId}`, modality: localVoice ? 'voice' : 'text', speakLocal: speak || (onlineFirst && isTrustedDesktopRelay && kind === 'chat'),
           });
         };
         if (localVoice && (!engineMode || !isTrustedDesktopRelay || clientMicMuted || quietModeActive || emergencyStopLatched)) return;
@@ -4318,7 +4320,7 @@ export function createRelayServer(options = {}) {
               final: true,
               requestId,
               turnKey: `reply-${requestId}`,
-              speakLocal: localVoice,
+              speakLocal: localVoice || (onlineFirst && isTrustedDesktopRelay),
             });
             return;
           }

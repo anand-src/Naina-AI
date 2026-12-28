@@ -95,7 +95,7 @@ export function Companion({
   const focusLabel = focused ? 'Show session controls' : 'Focus on Naina';
 
   const waveMode = speaking ? 'speaking' : listening ? 'listening' : 'idle';
-  const showEmergencyOrb = animeFailed || import.meta.env.VITE_NAINA_PERSONAL_DIRECT !== "1";
+  const showEmergencyOrb = animeFailed;
   const activeStyle = showEmergencyOrb ? 'voiceorb' : 'naina-v2';
 
   const presenceLabel =

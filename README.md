@@ -4,9 +4,9 @@ Naina is a Windows voice assistant that speaks Hindi, Hinglish and English. Ask 
 
 ## Windows download
 
-[Download Naina Online 0.1.35 for Windows 11 x64](https://github.com/anand-src/Naina-AI/releases/download/v0.1.35/Naina-AI-Online-Setup-0.1.35-x64.exe) · [Checksums and releases](https://github.com/anand-src/Naina-AI/releases)
+[Download Naina Online 0.1.36 for Windows 11 x64](https://github.com/anand-src/Naina-AI/releases/download/v0.1.36/Naina-AI-Online-Setup-0.1.36-x64.exe) · [Checksums and releases](https://github.com/anand-src/Naina-AI/releases)
 
-The public installer uses the Voice Orb. It includes the desktop worker. No Python or Node installation is required for the installer. Cloud features require internet and your own API credentials. Builds are unsigned. Check the SHA-256 checksum before running the installer.
+The public installer includes Naina’s animated portrait. It includes the desktop worker. No Python or Node installation is required for the installer. Cloud features require internet and your own API credentials. Builds are unsigned. Check the SHA-256 checksum before running the installer.
 
 ## Run from source on Windows 11
 
@@ -22,6 +22,8 @@ npm.cmd run desktop:build
 .\Start-Naina.cmd
 ```
 
+Gemini Live plays streamed audio. For text-only chat and command responses, the desktop app uses installed Windows speech voices. Use Speaker or Quiet mode to silence playback. Spoken memory recall remains opt-in.
+
 In desktop Settings, enter a Gemini API key and allow microphone access when prompted. For later launches, double-click `Start-Naina.cmd`. Rebuild after changing the source.
 
 For browser development, copy `.env.example` to `.env.local`, set `GEMINI_API_KEY` locally and run `npm.cmd run dev`. Open [the local web app](http://127.0.0.1:5173). Close the desktop instance before starting the web relay to avoid port and hotkey conflicts.
@@ -31,7 +33,7 @@ For browser development, copy `.env.example` to `.env.local`, set `GEMINI_API_KE
 - **Voice and screen sharing** — Gemini receives audio during live conversations and selected frames while you share your screen. Stop sharing before opening sensitive content.
 - **PC Control** — Check permissions before using the microphone. Other speakers can issue routine commands while listening. Select a target window for UI actions. Use **Ctrl + Alt + Shift + X** for emergency stop when the Windows worker is active.
 - **Memory** — Desktop memory is opt-in. Review saved items in Memory & Privacy. Relevant memories can be sent to Gemini as conversation context.
-- **Avatar** — The built-in Voice Orb works without local artwork. The original portraits and 3D model stay outside Git.
+- **Avatar** — The online installer bundles the animated Naina portrait. Voice Orb is a fallback if the portrait fails to load. The legacy 3D model stays outside Git.
 
 ## Development
 

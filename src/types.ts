@@ -829,6 +829,7 @@ export type ServerRelayMessage =
       sourceMeta?: CaptionSourceMeta | null;
       saveReceipt?: CaptionSaveReceipt | null;
       retryText?: string | null;
+      liveTranscript?: boolean;
       speakLocal?: boolean;
       speakLang?: 'hi' | 'en' | 'hinglish';
     }

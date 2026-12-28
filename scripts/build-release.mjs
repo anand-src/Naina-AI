@@ -327,6 +327,8 @@ function assertCleanEntries(entries, contextLabel, mode) {
 
     if (!keepPersonalArt) {
       for (const needle of FORBIDDEN_PUBLIC_ONLY_SUBSTRINGS) {
+        if (mode === 'online' && needle === 'assets/naina-v2/' &&
+            personalAllowSet.has(normalized.replace(/^dist\//, ''))) continue;
         if (normalized.includes(needle)) {
           violations.push(`${item.rel} (matched public-excluded '${needle}')`);
         }
@@ -375,6 +377,7 @@ async function main() {
   const isOnlineDist = mode === 'online';
   const isOnlineFirst = isPersonalOnline || isOnlineDist;
   const isPersonal = mode === 'personal' || isPersonalOnline;
+  const includePortrait = isPersonal || isOnlineDist;
   const isStandalone = mode === 'standalone';
   const isLightweight = mode === 'lightweight';
   const isFriendClean = isStandalone || isLightweight || isOnlineDist;
@@ -468,7 +471,7 @@ async function main() {
   let distFiles = [];
   let originalMasterHash = null;
 
-  if (isPersonal) {
+  if (includePortrait) {
     const srcMasterPath = path.join(
       ROOT_DIR,
       'public',
@@ -541,8 +544,8 @@ async function main() {
       fs.rmSync(path.join(stagedDistDir, legacyFile), { force: true });
     }
 
-    if (isPersonal) {
-      // Explicit allowlist check for personal local build v2 assets
+    if (includePortrait) {
+      // Only the approved runtime portrait pack ships with the online installer.
       for (const rel of PERSONAL_ALLOWED_AVATAR_FILES) {
         const full = path.join(stagedDistDir, rel);
         assert.ok(fs.existsSync(full), `Missing required personal Naina v2 asset in staged dist: ${rel}`);
@@ -755,7 +758,7 @@ async function main() {
   assertCleanEntries(asarEntries, 'app.asar', mode);
 
   let packagedMasterInfo = null;
-  if (isPersonal) {
+  if (includePortrait) {
     packagedMasterInfo = hashFileInsideAsar(
       asarPath,
       'dist/assets/naina-v2/character/naina_master_idle.webp'
@@ -930,7 +933,7 @@ async function main() {
       files: sourceToAsarChecks,
     },
     localModelSha256: isStandalone || modelAssets ? MODEL_SHA : null,
-    builtInCharacter: isPersonal
+    builtInCharacter: includePortrait
       ? {
           primary: 'dist/assets/naina-v2/character/naina_master_idle.webp',
           floatingCompact: [

@@ -68,6 +68,7 @@ No third-party public API keys or repositories are bundled. Requests are made on
 ### Cleared Original In-Repo Assets Included in Release Candidate
 - `public/naina-mark.svg` and derived `icon.png` / `icon.ico` — Original vector mark authored within this repository.
 - `public/capture.js` — Original AudioWorklet capture script authored within this repository.
+- `public/assets/naina-v2/` — Naina character artwork and backgrounds supplied for the online application.
 - `VoiceOrb` (`src/components/VoiceOrb.tsx`) — Original CSS/DOM reactive orb visualization.
 
 ### Phase 15.1 / 15.2 Additions (Online-First Architecture, Gateway & Keyless Public APIs)
@@ -86,4 +87,4 @@ No third-party public API keys or repositories are bundled. Requests are made on
    - **Action:** Kept only in owner's local development workspace; **excluded** from `build-staging/`, `dist/` release stage, `app.asar`, NSIS installer, and portable EXE/ZIP. `3D Preview` option is automatically hidden in packaged release UI when `Naina_4C.glb` is absent.
 2. **`public/naina.png`, `public/naina-hands.png`, `public/naina-room.png`:**
    - AI-generated companion portrait illustrations lacking explicit commercial/third-party redistribution documentation (`naina.png` contains a bottom-right generation watermark).
-   - **Action:** Excluded from staged release deliverables; packaged candidate falls back cleanly to cleared **`VoiceOrb`** + **`naina-mark.svg`** without missing-asset errors.
+   - **Action:** Excluded from staged release deliverables; the online release uses the bundled Naina portrait and retains VoiceOrb for loading failures.
