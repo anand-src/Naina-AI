@@ -311,10 +311,11 @@ export async function buildStandaloneAgent({ includeVosk = true } = {}) {
     'PIL',
     '--collect-all',
     'requests',
-    '--collect-all',
-    'numpy',
-    '--collect-all',
-    'onnxruntime',
+    // Production hooks bundle runtime modules and DLLs without tests, headers and samples.
+    ...(includeVosk ? ['--collect-all', 'numpy', '--collect-all', 'onnxruntime'] :
+      ['--hidden-import', 'numpy', '--hidden-import', 'onnxruntime',
+       '--exclude-module', 'numpy.tests', '--exclude-module', 'onnxruntime.tools',
+       '--exclude-module', 'onnxruntime.datasets']),
     '--hidden-import',
     'pypdf',
     '--hidden-import',

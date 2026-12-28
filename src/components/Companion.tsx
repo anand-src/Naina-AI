@@ -19,6 +19,7 @@ interface CompanionProps {
   state: NainaState;
   subscribeAudioLevels?: (listener: (lv: { micLevel: number; playbackLevel: number }) => void) => () => void;
   stageCaption?: ReactNode;
+  needsCloud?: boolean;
   statusText: string;
   displayName: string;
   characterV2Settings?: CharacterV2Settings;
@@ -53,6 +54,7 @@ export function Companion({
   state,
   subscribeAudioLevels,
   stageCaption,
+  needsCloud = false,
   statusText,
   displayName,
   characterV2Settings = DEFAULT_CHARACTER_V2_SETTINGS,
@@ -106,7 +108,7 @@ export function Companion({
         : quietModeActive
           ? 'Quiet mode'
           : status === 'disconnected'
-            ? 'Ready to talk'
+            ? (needsCloud ? 'Connect Gemini for voice' : 'Ready to talk')
             : status === 'listening' && muted
               ? 'Mic muted'
               : status === 'listening'

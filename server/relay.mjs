@@ -141,7 +141,7 @@ export function mapGeminiError(err) {
   ) {
     return {
       code: 'invalid_key',
-      message: 'Gemini rejected the API key. Verify GEMINI_API_KEY and try again.',
+      message: 'Gemini rejected the key. Check your API key in Settings > General.',
     };
   }
   if (
@@ -538,6 +538,7 @@ export function createRelayServer(options = {}) {
           onlineFirst,
           localModelSupported: !onlineFirst,
           hasEnvKey: Boolean(getEnvApiKey()),
+          alternativeReady: cloudGatewayProvider.isReady() || openRouterProvider.hasCredentials(),
           model,
           avatar3dAvailable,
           portraitAvailable,
@@ -2793,7 +2794,7 @@ export function createRelayServer(options = {}) {
     };
 
     const failProvider = (code, message) => {
-      if (engineMode === 'automatic') enableLocalEngine(code);
+      if (engineMode === 'automatic' && !onlineFirst) enableLocalEngine(code);
       else failClient(code, message);
     };
 
@@ -3463,7 +3464,8 @@ export function createRelayServer(options = {}) {
             enableTextCloudEngine('openrouter');
             return;
           }
-          enableLocalEngine(apiKey ? 'cooldown' : 'missing_key');
+          if (onlineFirst && apiKey) failClient('quota_exceeded', 'Gemini is cooling down. Retry in a minute.');
+          else enableLocalEngine(apiKey ? 'cooldown' : 'missing_key');
           return;
         }
         if (!apiKey) {
@@ -3479,7 +3481,7 @@ export function createRelayServer(options = {}) {
           return;
         }
         if (engineMode === 'automatic') {
-          cloudSetupTimer = setTimeout(() => enableLocalEngine('timeout'), 7_000);
+          cloudSetupTimer = setTimeout(() => failProvider('timeout', 'Gemini did not respond. Check your internet and retry.'), onlineFirst ? 12_000 : 7_000);
         }
         const tools = [{ functionDeclarations: getGeminiFunctionDeclarations() }];
 
@@ -3868,7 +3870,7 @@ export function createRelayServer(options = {}) {
                 if (closing || localEngine) return;
                 if (engineMode === 'automatic') {
                   const mapped = mapGeminiError(new Error(event?.reason || 'connection dropped'));
-                  enableLocalEngine(mapped.code);
+                  failProvider(mapped.code, mapped.message);
                   return;
                 }
                 const reason = event?.reason || '';
@@ -4569,7 +4571,7 @@ export function createRelayServer(options = {}) {
           if (localVoice || localEngine) {
             reply(localVoice ? 'Ye local voice command clear nahi thi ya available nahi hai. Aap type kar sakte hain.' :
               localChatJob ? 'Local AI abhi reply de raha hai.' :
-                'Local controls aur memory available hain. General chat ke liye AI model ready nahi hai.',
+                (onlineFirst ? 'Chat aur voice ke liye call end karke Settings > General mein Gemini API key add karein.' : 'Local controls aur memory available hain. General chat ke liye AI model ready nahi hai.'),
               { kind: 'clarification' });
             return;
           }

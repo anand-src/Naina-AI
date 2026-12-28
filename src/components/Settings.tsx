@@ -287,10 +287,13 @@ export function Settings({
       onSecretStatusChange?.(res.status);
       if (res.ok) {
         setProtectedKeyDraft('');
-        setSecretNotice('API key encrypted with Windows DPAPI and saved locally.');
+        if (config.apiKey) onChange({ ...config, apiKey: '' });
+        setSecretNotice('Key saved on this PC. Start a chat or call to connect.');
       } else {
         setSecretNotice(res.error || 'Could not save protected API key.');
       }
+    } catch {
+      setSecretNotice('Could not save the key. Try session-only access below.');
     } finally {
       setSecretBusy(false);
     }
@@ -450,6 +453,112 @@ export function Settings({
         >
           {activeSection === 'general' && (
             <div className="space-y-4">
+              {hasDesktopSecrets && (
+                <div
+                  className="flex flex-col gap-2 rounded-xl border border-line bg-inset p-3.5"
+                  data-testid="protected-key-panel"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label htmlFor="naina-protected-api-key" className="text-xs font-semibold text-ink">
+                      Gemini API key · Windows encrypted
+                    </label>
+                    <span
+                      data-testid="protected-key-status"
+                      className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs text-accent"
+                    >
+                      {secretStatus?.hasSavedKey
+                        ? 'Saved (DPAPI protected)'
+                        : secretStatus?.available === false
+                          ? 'OS encryption unavailable'
+                          : 'Not saved'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      id="naina-protected-api-key"
+                      data-testid="protected-key-input"
+                      type="password"
+                      autoComplete="off"
+                      spellCheck={false}
+                      disabled={disabled || secretBusy || secretStatus?.available === false}
+                      value={protectedKeyDraft}
+                      placeholder={
+                        secretStatus?.hasSavedKey
+                          ? 'Enter a new key to replace saved protected key'
+                          : 'Enter Gemini API key to protect via Windows DPAPI'
+                      }
+                      onChange={(e) => setProtectedKeyDraft(e.target.value)}
+                      className="min-h-10 min-w-[200px] flex-1 rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-soft disabled:bg-inset"
+                    />
+                    <button
+                      type="button"
+                      data-testid="protected-key-save"
+                      disabled={
+                        disabled ||
+                        secretBusy ||
+                        secretStatus?.available === false ||
+                        protectedKeyDraft.trim().length < 10
+                      }
+                      onClick={() => void handleSaveProtectedKey()}
+                      className="rounded-lg bg-action px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                      {secretStatus?.hasSavedKey ? 'Replace key' : 'Save key'}
+                    </button>
+                    {secretStatus?.hasSavedKey && !disabled && (
+                      <button
+                        type="button"
+                        data-testid="protected-key-remove"
+                        disabled={secretBusy}
+                        onClick={() => void handleRemoveProtectedKey()}
+                        className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-raised"
+                      >
+                        Remove saved key
+                      </button>
+                    )}
+                  </div>
+                  {secretNotice && (
+                    <p data-testid="protected-key-notice" className="text-xs text-accent">
+                      {secretNotice}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-inset p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="naina-api-key" className="text-xs font-semibold text-ink">
+                    Session-only Gemini API key (optional)
+                  </label>
+                  {serverHasEnvKey !== null && (
+                    <span className="text-[11px] text-soft">
+                      {serverHasEnvKey ? 'Key detected' : 'No server key'}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    id="naina-api-key"
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={disabled}
+                    value={config.apiKey ?? ''}
+                    placeholder="Kept in memory only during this session"
+                    onChange={(e) => onChange({ ...config, apiKey: e.target.value })}
+                    className="min-h-9 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-xs text-ink placeholder:text-soft disabled:bg-inset"
+                  />
+                  {config.apiKey && !disabled && (
+                    <button
+                      type="button"
+                      onClick={() => onChange({ ...config, apiKey: '' })}
+                      className="rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-raised"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-inset px-3.5 py-2.5">
                 <div>
                   <span className="text-xs font-semibold text-ink">Connection status</span>
@@ -1024,111 +1133,6 @@ export function Settings({
                 </span>
               </div>
 
-              {hasDesktopSecrets && (
-                <div
-                  className="flex flex-col gap-2 rounded-xl border border-line bg-inset p-3.5"
-                  data-testid="protected-key-panel"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label htmlFor="naina-protected-api-key" className="text-xs font-semibold text-ink">
-                      Protected Gemini API key (Windows DPAPI)
-                    </label>
-                    <span
-                      data-testid="protected-key-status"
-                      className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs text-accent"
-                    >
-                      {secretStatus?.hasSavedKey
-                        ? 'Saved (DPAPI protected)'
-                        : secretStatus?.available === false
-                          ? 'OS encryption unavailable'
-                          : 'Not saved'}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <input
-                      id="naina-protected-api-key"
-                      data-testid="protected-key-input"
-                      type="password"
-                      autoComplete="off"
-                      spellCheck={false}
-                      disabled={disabled || secretBusy || secretStatus?.available === false}
-                      value={protectedKeyDraft}
-                      placeholder={
-                        secretStatus?.hasSavedKey
-                          ? 'Enter a new key to replace saved protected key'
-                          : 'Enter Gemini API key to protect via Windows DPAPI'
-                      }
-                      onChange={(e) => setProtectedKeyDraft(e.target.value)}
-                      className="min-h-10 min-w-[200px] flex-1 rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-soft disabled:bg-inset"
-                    />
-                    <button
-                      type="button"
-                      data-testid="protected-key-save"
-                      disabled={
-                        disabled ||
-                        secretBusy ||
-                        secretStatus?.available === false ||
-                        protectedKeyDraft.trim().length < 10
-                      }
-                      onClick={() => void handleSaveProtectedKey()}
-                      className="rounded-lg bg-action px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
-                    >
-                      {secretStatus?.hasSavedKey ? 'Replace key' : 'Save key'}
-                    </button>
-                    {secretStatus?.hasSavedKey && !disabled && (
-                      <button
-                        type="button"
-                        data-testid="protected-key-remove"
-                        disabled={secretBusy}
-                        onClick={() => void handleRemoveProtectedKey()}
-                        className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-raised"
-                      >
-                        Remove saved key
-                      </button>
-                    )}
-                  </div>
-                  {secretNotice && (
-                    <p data-testid="protected-key-notice" className="text-xs text-accent">
-                      {secretNotice}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-inset p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="naina-api-key" className="text-xs font-semibold text-ink">
-                    Session-only Gemini API key (optional)
-                  </label>
-                  {serverHasEnvKey !== null && (
-                    <span className="text-[11px] text-soft">
-                      {serverHasEnvKey ? 'Key detected' : 'No server key'}
-                    </span>
-                  )}
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    id="naina-api-key"
-                    type="password"
-                    autoComplete="off"
-                    spellCheck={false}
-                    disabled={disabled}
-                    value={config.apiKey ?? ''}
-                    placeholder="Kept in memory only during this session"
-                    onChange={(e) => onChange({ ...config, apiKey: e.target.value })}
-                    className="min-h-9 flex-1 rounded-lg border border-line bg-surface px-3 text-xs text-ink placeholder:text-soft disabled:bg-inset"
-                  />
-                  {config.apiKey && !disabled && (
-                    <button
-                      type="button"
-                      onClick={() => onChange({ ...config, apiKey: '' })}
-                      className="rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-raised"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-              </div>
             </div>
           )}
 

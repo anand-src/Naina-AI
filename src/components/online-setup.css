@@ -1,0 +1,22 @@
+.online-setup {
+  color-scheme:dark; color:#f6f4ff; background:linear-gradient(145deg,#211c38,#10101e 65%);
+  margin:auto; padding:0; width:min(430px,calc(100vw - 24px)); max-height:calc(100dvh - 32px);
+  border:1px solid #51496b; border-radius:24px; box-shadow:0 24px 80px #0009;
+  overflow:auto; -webkit-app-region:no-drag; font:14px/1.5 "Segoe UI",sans-serif;
+}
+.online-setup::backdrop{background:#03020ad4}
+.online-setup form{display:grid;gap:14px;padding:clamp(18px,5vw,30px);grid-template-columns:minmax(0,1fr)}
+.online-setup .setup-brand{font-size:12px;letter-spacing:.17em;color:#c7b8ff}
+.online-setup h2{font-size:27px;font-weight:600;margin:0;line-height:1.18}
+.online-setup p,.online-setup small{color:#c5c0d7;margin:0;overflow-wrap:anywhere}
+.online-setup small{font-size:12px}
+.online-setup input[type=password]{background:#0c0b16;border:1px solid #645982;border-radius:12px;color:white;padding:12px;width:100%;min-width:0}
+.online-setup :focus-visible{outline:2px solid #c7afff;outline-offset:2px}
+.online-setup .remember{display:flex;align-items:center;gap:9px;font-size:13px}
+.online-setup input[type=checkbox]{accent-color:#9978ff;flex-shrink:0}
+.online-setup button{border:0;cursor:pointer;padding:10px 8px;color:#e1d9ff;background:transparent;font:inherit;border-radius:12px}
+.online-setup button[type=submit]{background:#7047d6;color:white;font-weight:600;min-height:44px}
+.online-setup button:hover{box-shadow:inset 0 0 0 1px #c9bbff}
+.online-setup button:disabled{opacity:.6;cursor:wait}
+.online-setup .setup-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px}
+.online-setup .setup-error{color:#ffbdbd}

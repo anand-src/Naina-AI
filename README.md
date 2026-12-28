@@ -4,7 +4,9 @@ Naina is a Windows voice assistant that speaks Hindi, Hinglish and English. Ask 
 
 ## Windows download
 
-[Download Naina Online 0.1.37 for Windows 11 x64](https://github.com/anand-src/Naina-AI/releases/download/v0.1.37/Naina-AI-Online-Setup-0.1.37-x64.exe) · [Checksums and releases](https://github.com/anand-src/Naina-AI/releases)
+[Download Naina Online 0.1.38 for Windows 11 x64](https://github.com/anand-src/Naina-AI/releases/download/v0.1.38/Naina-AI-Online-Setup-0.1.38-x64.exe) · [Checksums and releases](https://github.com/anand-src/Naina-AI/releases)
+
+On first launch, enter your own Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey). Choose encrypted storage or session-only use. You can skip setup for local controls and return to Settings → General later. Google checks the key on your first chat or call.
 
 The public installer includes Naina’s animated portrait. It includes the desktop worker. No Python or Node installation is required for the installer. Cloud features require internet and your own API credentials. Builds are unsigned. Check the SHA-256 checksum before running the installer.
 

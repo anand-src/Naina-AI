@@ -653,6 +653,7 @@ async function main() {
         buildResources: 'build',
       },
       asar: true,
+      ...(isOnlineDist ? { electronLanguages: ['en-US', 'en-GB', 'hi'] } : {}),
       files: [
         'dist/**/*',
         'dist-electron/**/*',
@@ -701,9 +702,9 @@ async function main() {
         ],
       },
       nsis: {
-        oneClick: false,
+        oneClick: isOnlineDist,
         perMachine: false,
-        allowToChangeInstallationDirectory: true,
+        allowToChangeInstallationDirectory: !isOnlineDist,
         createDesktopShortcut: true,
         createStartMenuShortcut: true,
         shortcutName: productName,

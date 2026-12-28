@@ -1,3 +1,4 @@
+import { OnlineSetup } from './components/OnlineSetup';
 import { NightHome } from './components/NightHome';
 import { Rail } from './components/Twilight';
 import { useEffect, useRef, useState } from 'react';
@@ -160,6 +161,9 @@ export function App({ session: injectedSession }: AppProps) {
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('general');
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [activeConversationHasMore, setActiveConversationHasMore] = useState(false);
+  const [alternativeReady, setAlternativeReady] = useState(false);
+  const [setupSkipped, setSetupSkipped] = useState(false);
+  const [setupRequested, setSetupRequested] = useState(false);
   const [serverHasEnvKey, setServerHasEnvKey] = useState<boolean | null>(null);
   const [desktopStatus, setDesktopStatus] = useState<DesktopStatus>(BROWSER_FALLBACK_STATUS);
   const [characterSettings, setCharacterSettings] = useState<CharacterSettings>(() =>
@@ -476,6 +480,7 @@ export function App({ session: injectedSession }: AppProps) {
         (
           data: {
             hasEnvKey?: boolean;
+            alternativeReady?: boolean;
             agent?: {
               status?: AgentStatusType;
               message?: string;
@@ -485,6 +490,7 @@ export function App({ session: injectedSession }: AppProps) {
           } | null
         ) => {
           if (data && typeof data.hasEnvKey === 'boolean') {
+            setAlternativeReady(Boolean(data.alternativeReady));
             setServerHasEnvKey(data.hasEnvKey);
           }
           if (data?.agent?.status) {
@@ -844,7 +850,12 @@ export function App({ session: injectedSession }: AppProps) {
       : STATUS_LABELS[state.status];
 
   const textSession=useRef(false);
+  const needsCloud = state.onlineFirst && desktopStatus.isDesktop &&
+    !serverHasEnvKey && !secretStatus?.hasSavedKey && !config.apiKey?.trim() &&
+    (!config.aiProvider || config.aiProvider === 'auto' || config.aiProvider === 'gemini') &&
+    (config.aiProvider === 'gemini' || (!alternativeReady && !openRouterUi.configured));
   const handleStart = () => {
+    if (needsCloud) { setSetupRequested(true); return; }
     textSession.current=false;
     void session.startConversation(config);
   };
@@ -856,6 +867,10 @@ export function App({ session: injectedSession }: AppProps) {
   };
 
   const handleToggleMute = () => {
+    if (needsCloud && state.activeEngine === 'local') {
+      void session.end().then(()=>setSetupRequested(true));
+      return;
+    }
     if (textSession.current && isLive) {
       textSession.current=false;
       void session.end().then(()=>session.startConversation(configRef.current));
@@ -1452,6 +1467,14 @@ export function App({ session: injectedSession }: AppProps) {
 
   return (
     <main className={workspaceClass}>
+      {!isFloating && !desktopStatus.compact && !settingsOpen && !isLive && !state.emergencyStopLatched &&
+        (setupRequested || (needsCloud && serverHasEnvKey === false && secretStatus && !setupSkipped)) &&
+        <OnlineSetup protectedStorage={!!secretStatus?.available}
+          onDismiss={() => {setSetupSkipped(true);setSetupRequested(false)}}
+          onProviders={() => {setSetupSkipped(true);setSetupRequested(false);openSettings('advanced')}}
+          onSaved={sec => {setSecretStatus(sec);setServerHasEnvKey(true);setSetupRequested(false);setSetupSkipped(true)}}
+          onSession={key => {setConfig(prev=>({...prev,apiKey:key}));setSetupRequested(false);setSetupSkipped(true)}} />}
+
       {!isFloating && !desktopStatus.compact && <>
         {!desktopStatus.isDesktop && <header className="desktop-titlebar web-only">
          <div className="desktop-titlebar-drag"><img src="/naina-twilight.svg" alt="" /><span className="desktop-titlebar-title">Naina <em>AI</em></span>
@@ -1513,7 +1536,7 @@ export function App({ session: injectedSession }: AppProps) {
           )}
         </div>
       )}
-      <Companion stageCaption={night && line ? <div className="stage-caption" role="status" aria-live="polite" ref={captionNode}>
+      <Companion needsCloud={needsCloud} stageCaption={night && line ? <div className="stage-caption" role="status" aria-live="polite" ref={captionNode}>
         <b>{latestLine.speaker==='user'?'You':'Naina'}</b> {line}
       </div> : null} displayName={displayName} state={state} subscribeAudioLevels={(cb) => session.state.subscribeAudioLevels(cb)} statusText={line && (desktopStatus.compact || focused) ? line.slice(-90) : statusText} focused={focused} readMouth={session.readMouth}
         characterV2Settings={characterV2Settings}
@@ -1570,14 +1593,14 @@ export function App({ session: injectedSession }: AppProps) {
             <p>{state.error.message}</p>
             <p>{state.error.action}</p>
             {['missing_key', 'invalid_key'].includes(state.error.code) && (
-              <button type="button" onClick={() => openSettings('privacy')}>Open settings</button>
+              <button type="button" onClick={() => state.onlineFirst && !desktopStatus.compact && !isFloating ? setSetupRequested(true) : openSettings('general')}>Connect Gemini</button>
             )}
           </div>
         )}
         {night && !wakeSnapshot.pushToTalkActive && state.status!=='mic_testing' ? <div className="halo-controls">
           <div className="halo-transcript">
           <div role="status" aria-live="polite" aria-atomic="true" className="halo-caption" data-muted={isLive && state.muted} data-idle={!isLive}>
-            {isLive ? statusText : state.status==='connecting'?'Connecting...':'Tap the mic to start'}
+            {isLive && state.onlineFirst && state.activeEngine==='local' ? 'Local controls only' : isLive ? statusText : state.status==='connecting'?'Connecting...':needsCloud?'Tap mic to connect':'Tap the mic to start'}
           </div>
           {isLive && <button className="halo-end" type="button" title="End conversation" aria-label="End call" onClick={handleEnd}><Icon name="phone" size={18}/></button>}
           </div>

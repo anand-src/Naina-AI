@@ -732,7 +732,7 @@ async function runTests() {
         const win = await app1.firstWindow();
         await win.waitForSelector('[data-testid="session-status"]', { timeout: 15_000 });
         await win.click('button[aria-label="Open settings"]');
-        await win.click('[data-testid="settings-tab-privacy"]');
+        await win.click('[data-testid="settings-tab-general"]');
         await win.waitForSelector('[data-testid="protected-key-panel"]');
 
         await win.fill('[data-testid="protected-key-input"]', keyA);
@@ -771,7 +771,7 @@ async function runTests() {
         const win = await app2.firstWindow();
         await win.waitForSelector('[data-testid="session-status"]', { timeout: 15_000 });
         await win.click('button[aria-label="Open settings"]');
-        await win.click('[data-testid="settings-tab-privacy"]');
+        await win.click('[data-testid="settings-tab-general"]');
         await win.waitForSelector('[data-testid="protected-key-status"]:has-text("Saved (DPAPI protected)")');
 
         await win.click('[data-testid="protected-key-remove"]');
