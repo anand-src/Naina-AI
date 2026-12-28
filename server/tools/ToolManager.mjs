@@ -4728,7 +4728,7 @@ export class ToolManager extends EventEmitter {
                 ...(isDirectLaunch ? { direct_launch: true } : {}),
                 ...(isRoutineDirectAction ? { direct_action: true } : {}),
                 ...(effectiveToolName === 'open_app'
-                  ? { instruction: `${successDisplay} khul gaya, the user.` }
+                  ? { instruction: `${successDisplay} khul gaya.` }
                   : volumeBrightInstruction
                     ? { instruction: volumeBrightInstruction }
                     : {}),

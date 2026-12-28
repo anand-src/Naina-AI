@@ -143,7 +143,7 @@ describe('Phase 3B.4 Voice Execution Lifecycle, Barge-In, Honest Responses & 22-
     // Turn 1: Naina was speaking about PC Control being disabled while PC Control was OFF
     gemini.emit({
       serverContent: {
-        outputTranscription: { text: 'Alex, abhi PC Control disabled hai. Aap', finished: false },
+        outputTranscription: { text: 'abhi PC Control disabled hai. Aap', finished: false },
         modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: makeSpeechAudioBase64(500) } }] },
       },
     });
@@ -187,7 +187,7 @@ describe('Phase 3B.4 Voice Execution Lifecycle, Barge-In, Honest Responses & 22-
     expect(gemini.toolResponses[0].functionResponses[0].response.output).toMatchObject({
       ok: true,
       direct_launch: true,
-      instruction: 'Notepad khul gaya, Alex.',
+      instruction: 'Notepad khul gaya.',
     });
     expect(msgs.some((m) => m.type === 'tool_approval_request')).toBe(false);
     expect(JSON.stringify(gemini.toolResponses)).not.toContain('samajh nahi aaya');
@@ -196,7 +196,7 @@ describe('Phase 3B.4 Voice Execution Lifecycle, Barge-In, Honest Responses & 22-
     gemini.emit({ serverContent: { turnComplete: true } });
     gemini.emit({
       serverContent: {
-        outputTranscription: { text: 'Notepad khul gaya, Alex.', finished: false },
+        outputTranscription: { text: 'Notepad khul gaya.', finished: false },
       },
     });
     gemini.emit({ serverContent: { interrupted: true } });
@@ -374,7 +374,7 @@ describe('Phase 3B.4 Voice Execution Lifecycle, Barge-In, Honest Responses & 22-
     });
     await vi.waitFor(() => expect(gemini.toolResponses).toHaveLength(1));
     expect(gemini.toolResponses[0].functionResponses[0].response.output.instruction).toContain(
-      'Alex, PC Control abhi off hai.'
+      'PC Control abhi off hai.'
     );
 
     ws.send(JSON.stringify({ type: 'pc_control_state', enabled: true }));
@@ -390,7 +390,7 @@ describe('Phase 3B.4 Voice Execution Lifecycle, Barge-In, Honest Responses & 22-
     });
     await vi.waitFor(() => expect(gemini.toolResponses).toHaveLength(2));
     expect(gemini.toolResponses[1].functionResponses[0].response.output.instruction).toContain(
-      'Alex, Windows agent connect nahi hai.'
+      'Windows agent connect nahi hai.'
     );
     agentState.online = true;
 
@@ -405,7 +405,7 @@ describe('Phase 3B.4 Voice Execution Lifecycle, Barge-In, Honest Responses & 22-
     });
     await vi.waitFor(() => expect(gemini.toolResponses).toHaveLength(3));
     expect(gemini.toolResponses[2].functionResponses[0].response.output.instruction).toContain(
-      'Alex, ye application meri approved list mein nahi hai.'
+      'ye application meri approved list mein nahi hai.'
     );
 
     // Ambiguous multiple apps -> names exact choices
@@ -417,7 +417,7 @@ describe('Phase 3B.4 Voice Execution Lifecycle, Barge-In, Honest Responses & 22-
     });
     await vi.waitFor(() => expect(gemini.toolResponses).toHaveLength(4));
     expect(gemini.toolResponses[3].functionResponses[0].response.output.instruction).toContain(
-      'Alex, aap Chrome kholna chahte hain ya Edge?'
+      'aap Chrome kholna chahte hain ya Edge?'
     );
 
     // Unfinalized incomplete speech with explicit finished=false -> voice verification incomplete (NOT app-name error)
@@ -448,7 +448,7 @@ describe('Phase 3B.4 Voice Execution Lifecycle, Barge-In, Honest Responses & 22-
     });
     await vi.waitFor(() => expect(gemini.toolResponses).toHaveLength(6));
     expect(gemini.toolResponses[5].functionResponses[0].response.output.instruction).toContain(
-      'Alex, ye application installed nahi mili.'
+      'ye application installed nahi mili.'
     );
     gemini.emit({ serverContent: { turnComplete: true } });
 
@@ -482,7 +482,7 @@ describe('Phase 3B.4 Voice Execution Lifecycle, Barge-In, Honest Responses & 22-
     });
     await vi.waitFor(() => expect(gemini.toolResponses).toHaveLength(8));
     expect(gemini.toolResponses[7].functionResponses[0].response.output.instruction).toContain(
-      'Alex, Notepad ki request mili hai, lekin execution verify nahi ho paaya.'
+      'Notepad ki request mili hai, lekin execution verify nahi ho paaya.'
     );
 
     // Verify all 16 redacted diagnostics fields present on Activity tool_status without secrets
